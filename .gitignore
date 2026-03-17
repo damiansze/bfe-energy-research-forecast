@@ -1,0 +1,6 @@
+renv/
+.RData
+.Rhistory
+.Rproj.user/
+EFstat-Analyse_files/
+data
