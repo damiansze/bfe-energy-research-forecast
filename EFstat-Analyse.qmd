@@ -1,0 +1,336 @@
+---
+title: "Explorative Datenanalyse Energieforschungsstatistik"
+---
+
+## Einleitung
+
+Die Daten stammen aus den jährlichen `.rda`-Dateien (2018–2023) und enthalten projektbasierte Finanzierungsinformationen mit vier Komponenten:
+
+-   **REP** – Gemeldete Projektwerte (\~70.7% des Totals)
+-   **OWN** – Eigenleistungen (Faktor α)
+-   **OHC** – Overhead (Faktor β)
+-   **CRD** – Koordinationskosten (Faktor γ)
+
+## Setup
+
+```{r}
+#| label: setup
+library(tidyverse)
+library(ggplot2)
+```
+
+## Daten einlesen
+
+Jede `.rda`-Datei wird in eine separate Umgebung geladen, um Konflikte mit globalen Variablen zu vermeiden. `new.env()` stellt sicher, dass `load()` nicht direkt in den Global Environment schreibt.
+
+```{r}
+#| label: daten-einlesen
+years <- 2018:2024
+
+efstat_list <- map(years, function(y) {
+  path <- paste0("data/", y, "-EFstat-Daten.rda")
+  env <- new.env()
+  load(path, envir = env)
+  get(ls(env)[1], envir = env)
+})
+names(efstat_list) <- paste0("y", years)
+```
+
+### Erste Strukturübersicht
+
+```{r}
+#| label: struktur-uebersicht
+walk2(efstat_list, names(efstat_list), function(df, yr) {
+  cat("\n===", yr, "===\n")
+  glimpse(df)
+})
+```
+
+## Daten bereinigen & zusammenführen
+
+Administrative Kontaktspalten (Adressen, Namen, E-Mails) werden entfernt. Sie sind für die statistische Analyse nicht relevant.
+
+```{r}
+#| label: bereinigen
+cols_to_remove <- c(
+  "KONTAKT_ABTEILUNG", "KONTAKT_NAME", "KONTAKT_VORNAME",
+  "KONTAKT_STRASSE", "KONTAKT_PLZ", "KONTAKT_ORT",
+  "KONTAKT_LAND", "KONTAKT_EMAIL"
+)
+
+efstat_list <- map(efstat_list, ~select(.x, -any_of(cols_to_remove)))
+
+# Alle Jahre zusammenführen (JAHR-Spalte ist bereits vorhanden)
+efstat_all <- bind_rows(efstat_list) %>%
+  mutate(JAHR = as.integer(JAHR))
+```
+
+## TYPE-Struktur vor Harmonisierung
+
+Es kommen verschiedene Type Begriffe vor. Prüfung, ob `"original value"` (2018–2021) wirklich dasselbe ist wie `"REP"` (2022–2024) – d.h. ob die Harmonisierung gerechtfertigt ist.
+
+```{r}
+#| label: type-struktur
+efstat_all %>%
+  group_by(VERTRAG_NUMMER, JAHR) %>%
+  summarise(types = paste(sort(unique(TYPE)), collapse = ", "),
+            n_types = n_distinct(TYPE), .groups = "drop") %>%
+  count(n_types, types, sort = TRUE)
+```
+
+::: callout-note
+## Erkenntnis
+
+Es gibt nie eine Kombination von alten (`"original value"`) und neuen (`"REP"`) Bezeichnungen im selben Projekt. Die alten und neuen Formate kommen sauber getrennt vor.
+:::
+
+### Projekte ohne REP/original value
+
+```{r}
+#| label: projekte-ohne-rep
+efstat_all %>%
+  group_by(VERTRAG_NUMMER, JAHR) %>%
+  filter(!any(TYPE %in% c("original value", "REP"))) %>%
+  ungroup() %>%
+  count(JAHR, TYPE)
+```
+
+::: callout-note
+## Erkenntnis
+
+Es gibt eine kleine Anzahl Projekte ohne REP-Zeile. Wahrscheinlich reine Koordinationsprojekte oder Fälle mit fehlendem Finanzbeitrag.
+:::
+
+## TYPE harmonisieren
+
+Die Jahre 2018–2021 verwenden andere Bezeichnungen als 2022–2024. Das Mapping basiert auf der EDA-Prüfung oben.
+
+```{r}
+#| label: type-harmonisieren
+efstat_all <- efstat_all %>%
+  mutate(TYPE = case_when(
+    TYPE == "original value"                    ~ "REP",
+    TYPE == "own contribution, calculated"      ~ "OWN",
+    TYPE == "overhead compensation, calculated" ~ "OHC",
+    TYPE == "research coordination, calculated" ~ "CRD",
+    TRUE ~ TYPE
+  ))
+
+# Prüfung: alle Jahre einheitlich?
+efstat_all %>% count(JAHR, TYPE)
+```
+
+## CH-Oberkategorien erstellen
+
+`KLASSE_CH` enthält 28 Unterklassen. Die erste Ziffer bestimmt die Oberkategorie:
+
+| Ziffer | Oberkategorie        |
+|--------|----------------------|
+| 1      | Energieeffizienz     |
+| 2      | Erneuerbare Energien |
+| 3      | Kernenergie          |
+| 4      | Querschnittsthemen   |
+
+```{r}
+#| label: ch-oberkategorien
+efstat_all <- efstat_all %>%
+  mutate(KLASSE_CH_OBER = case_when(
+    str_starts(KLASSE_CH, "1") ~ "Energieeffizienz",
+    str_starts(KLASSE_CH, "2") ~ "Erneuerbare Energien",
+    str_starts(KLASSE_CH, "3") ~ "Kernenergie",
+    str_starts(KLASSE_CH, "4") ~ "Querschnittsthemen",
+    TRUE ~ NA_character_
+  ))
+
+glimpse(efstat_all)
+```
+
+## Überblick kategorische Spalten
+
+```{r}
+#| label: kategorische-spalten
+cols <- c("TYPE", "FORSCHUNGSSTELLE", "FORSCHUNGSSTAETTE",
+          "PROJEKTTYP", "FINANZQUELLE", "KLASSE_CH", "DATENHERKUNFT")
+
+for (col in cols) {
+  cat("\n===", col, "===\n")
+  efstat_all %>%
+    count(.data[[col]], sort = TRUE) %>%
+    print()
+}
+```
+
+## Visualisierungen – Finanzbeitrag Gesamt
+
+Finanzbeitrag = REP + OWN + OHC + CRD
+
+### Gesamtentwicklung
+
+```{r}
+#| label: fig-total
+#| fig-cap: "Entwicklung Finanzbeitrag über die Jahre (alle TYPE summiert, inkl. REP + OWN + OHC + CRD)"
+efstat_all %>%
+  group_by(JAHR) %>%
+  summarise(total = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6) %>%
+  ggplot(aes(x = factor(JAHR), y = total)) +
+  geom_col(fill = "steelblue") +
+  labs(x = "Jahr", y = "Finanzbeitrag [Mio. CHF]") +
+  theme_minimal()
+```
+
+### Nach CH-Oberkategorie (absolut)
+
+```{r}
+#| label: fig-ch-klasse-absolut
+#| fig-cap: "Finanzbeitrag nach CH-Klasse über die Jahre"
+efstat_all %>%
+  group_by(JAHR, KLASSE_CH_OBER) %>%
+  summarise(total = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, .groups = "drop") %>%
+  ggplot(aes(x = factor(JAHR), y = total, fill = KLASSE_CH_OBER)) +
+  geom_col() +
+  labs(x = "Jahr", y = "Finanzbeitrag [Mio. CHF]", fill = "Klasse CH") +
+  theme_minimal()
+```
+
+### Nach CH-Oberkategorie (prozentual)
+
+Normalisierung erlaubt den Vergleich der relativen Anteile unabhängig vom Gesamtvolumen und zeigt strukturelle Verschiebungen.
+
+```{r}
+#| label: fig-ch-klasse-prozent
+#| fig-cap: "Prozentuale Verteilung Finanzbeitrag nach CH-Klasse"
+efstat_all %>%
+  group_by(JAHR, KLASSE_CH_OBER) %>%
+  summarise(total = sum(FINANZBEITRAG, na.rm = TRUE), .groups = "drop") %>%
+  group_by(JAHR) %>%
+  mutate(share = total / sum(total) * 100) %>%
+  ggplot(aes(x = factor(JAHR), y = share, fill = KLASSE_CH_OBER)) +
+  geom_col() +
+  labs(x = "Jahr", y = "Anteil [%]", fill = "Klasse CH") +
+  theme_minimal()
+```
+
+### Zeitreihe pro Kategorie
+
+```{r}
+#| label: fig-zeitreihe-klasse
+#| fig-cap: "Trends und Volatilität pro CH-Oberkategorie"
+efstat_all %>%
+  group_by(JAHR, KLASSE_CH_OBER) %>%
+  summarise(total = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, .groups = "drop") %>%
+  ggplot(aes(x = JAHR, y = total, color = KLASSE_CH_OBER)) +
+  geom_line() +
+  geom_point() +
+  labs(x = "Jahr", y = "Finanzbeitrag [Mio. CHF]", color = "Klasse CH") +
+  theme_minimal()
+```
+
+## REP-Analyse (Zielvariable)
+
+REP = gemeldete Projektwerte direkt aus den Projektdatenbanken. Laut Projektbeschrieb macht REP ca. 70.7% des Totals aus und ist die Zielvariable des Prognosemodells. 
+
+OWN, OHC und CRD werden danach mit Faktoren α, β, γ berechnet:
+
+OWN = α × REP
+
+OHC = β × REP
+
+CRD = γ × REP
+
+### REP pro Jahr
+
+```{r}
+#| label: rep-uebersicht
+efstat_all %>%
+  filter(TYPE == "REP") %>%
+  group_by(JAHR) %>%
+  summarise(
+    total_rep  = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6,
+    n_projects = n(),
+    n_na       = sum(is.na(FINANZBEITRAG))
+  )
+```
+
+::: callout-note
+## Erkenntnis
+
+REP liegt zwischen 261–313 Mio. CHF pro Jahr. 2021/2022 gibt es einen Einbruch, 2023 erholt sich wieder. NAs sind vorhanden.
+:::
+
+### Zusammensetzung TOTAL
+
+```{r}
+#| label: total-zusammensetzung
+efstat_all %>%
+  group_by(JAHR, TYPE) %>%
+  summarise(total = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, .groups = "drop") %>%
+  pivot_wider(names_from = TYPE, values_from = total) %>%
+  mutate(
+    TOTAL     = REP + OWN + OHC + CRD,
+    rep_share = REP / TOTAL * 100
+  )
+```
+
+::: callout-note
+## Erkenntnis
+
+Der REP-Anteil schwankt zwischen 69–74%. Der Wert von 70.7% aus den Slides ist ein Durchschnitt und kein fixer Faktor – dies muss im Prognosemodell berücksichtigt werden.
+:::
+
+## Faktoren α, β, γ
+
+-   **α = OWN / REP** (Eigenleistung relativ zu REP)
+-   **β = OHC / REP** (Overhead relativ zu REP)
+-   **γ = CRD / REP** (Koordination relativ zu REP)
+
+Das Modell verwendet Vorjahresfaktoren – je stabiler die Faktoren, desto zuverlässiger funktioniert dieser Ansatz.
+
+### Faktoren pro Jahr
+
+```{r}
+#| label: faktoren-tabelle
+factors <- efstat_all %>%
+  group_by(JAHR, TYPE) %>%
+  summarise(total = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, .groups = "drop") %>%
+  pivot_wider(names_from = TYPE, values_from = total) %>%
+  mutate(
+    alpha = OWN / REP,
+    beta  = OHC / REP,
+    gamma = CRD / REP
+  ) %>%
+  select(JAHR, alpha, beta, gamma)
+
+factors
+```
+
+### Mittelwerte und Standardabweichungen
+
+```{r}
+#| label: faktoren-statistik
+factors %>%
+  summarise(
+    alpha_mean = mean(alpha), alpha_sd = sd(alpha),
+    beta_mean  = mean(beta),  beta_sd  = sd(beta),
+    gamma_mean = mean(gamma), gamma_sd = sd(gamma)
+  )
+```
+
+::: callout-note
+## Erkenntnis
+
+**Alpha** schwankt am stärksten (0.31–0.42) und ist die grösste Unsicherheitsquelle im Modell – OWN ist schwer vorherzusagen. **Beta** (0.008–0.011) und **Gamma** (0.029–0.033) sind deutlich stabiler und können gut als Vorjahresfaktoren verwendet werden.
+:::
+
+### Visualisierung
+
+```{r}
+#| label: fig-faktoren
+#| fig-cap: "Entwicklung der Faktoren α, β, γ über die Jahre. Alpha dominiert die Skala."
+factors %>%
+  pivot_longer(cols = c(alpha, beta, gamma), names_to = "factor", values_to = "value") %>%
+  ggplot(aes(x = JAHR, y = value, color = factor)) +
+  geom_line() +
+  geom_point() +
+  labs(x = "Jahr", y = "Faktor", color = "Faktor") +
+  theme_minimal()
+```
