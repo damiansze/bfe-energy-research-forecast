@@ -95,6 +95,41 @@ efstat_all %>%
   count(JAHR, TYPE)
 ```
 
+```{r}
+#| label: projekte-ohne-rep-detail
+# Projekte, die KEINE REP-Zeile haben
+projekte_ohne_rep <- efstat_all %>%
+  group_by(VERTRAG_NUMMER, JAHR) %>%
+  filter(!any(TYPE %in% c("original value", "REP"))) %>%
+  ungroup()
+
+# Prüfen: Welche Forschungsstellen und Finanzquellen sind betroffen?
+projekte_ohne_rep %>%
+  distinct(VERTRAG_NUMMER, JAHR, FORSCHUNGSSTAETTE, FINANZQUELLE) %>%
+  count(FORSCHUNGSSTAETTE, FINANZQUELLE, name = "n_projekte") %>%
+  arrange(desc(n_projekte))
+
+# Gegenprobe: Gibt es ENSI-Privat auch bei Projekten MIT REP?
+efstat_all %>%
+  filter(FINANZQUELLE == "ENSI-Privat") %>%
+  count(TYPE)
+```
+```{r}
+#| label: nicht-ensi-ohne-rep
+projekte_ohne_rep %>%
+  filter(FINANZQUELLE != "ENSI") %>%
+  count(FORSCHUNGSSTAETTE, FINANZQUELLE, JAHR, TYPE) %>%
+  print(n = Inf)
+```
+```{r}
+#| label: beispiele-ohne-rep
+projekte_ohne_rep %>%
+  filter(FINANZQUELLE != "ENSI") %>%
+  group_by(FORSCHUNGSSTAETTE, FINANZQUELLE) %>%
+  slice_head(n = 3) %>%
+  ungroup() %>%
+  select(VERTRAG_NUMMER, JAHR, FORSCHUNGSSTAETTE, FINANZQUELLE, TYPE, FINANZBEITRAG, VERTRAG_TITEL)
+```
 ::: callout-note
 ## Erkenntnis
 
