@@ -1,6 +1,16 @@
+# R
 renv/
 .RData
 .Rhistory
 .Rproj.user/
+.Rprofile
+
+# data
+/data
+/EFstat
 EFstat-Analyse_files/
 data
+
+
+# MacOS
+.DS_Store
