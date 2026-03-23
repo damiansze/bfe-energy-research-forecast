@@ -1,0 +1,396 @@
+---
+title: "Analyse zum Finanzbeitrags-Einbruch in 2022"
+format:
+  html:
+    embed-resources: true
+---
+
+```{r}
+library(tidyverse)
+library(ggplot2)
+library(lubridate)
+```
+
+## Daten einlesen
+
+```{r}
+years <- 2018:2024
+
+efstat_list <- map(years, function(y) {
+  path <- paste0("data/", y, "-EFstat-Daten.rda")
+  env <- new.env()
+  load(path, envir = env)
+  get(ls(env)[1], envir = env)
+})
+names(efstat_list) <- paste0("y", years)
+```
+
+## Alle Jahre zusammenführen
+
+```{r}
+# Alle Jahre zusammenführen (JAHR-Spalte ist bereits vorhanden)
+efstat_all <- bind_rows(efstat_list) %>%
+  mutate(JAHR = as.integer(JAHR))
+
+# Type harmonisieren
+efstat_all <- efstat_all %>%
+  mutate(TYPE = case_when(
+    TYPE == "original value"                    ~ "REP",
+    TYPE == "own contribution, calculated"      ~ "OWN",
+    TYPE == "overhead compensation, calculated" ~ "OHC",
+    TYPE == "research coordination, calculated" ~ "CRD",
+    TRUE ~ TYPE
+  ))
+
+# CH-Oberkategorien
+efstat_all <- efstat_all %>%
+  mutate(KLASSE_CH_OBER = case_when(
+    str_starts(KLASSE_CH, "1") ~ "Energieeffizienz",
+    str_starts(KLASSE_CH, "2") ~ "Erneuerbare Energien",
+    str_starts(KLASSE_CH, "3") ~ "Kernenergie",
+    str_starts(KLASSE_CH, "4") ~ "Querschnittsthemen",
+    TRUE ~ NA_character_
+  ))
+```
+
+
+## Analyse Einbruch Finanzbeitrag 2022
+
+### Gruppiert nach CH-Klasse pro Jahr
+```{r}
+efstat_all %>%
+  group_by(JAHR, KLASSE_CH_OBER) %>%
+  summarise(total = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, .groups = "drop") %>%
+  ggplot(aes(x = JAHR, y = total, color = KLASSE_CH_OBER)) +
+  geom_line() +
+  geom_point() +
+  labs(x = "Jahr", y = "Finanzbeitrag [Mio. CHF]", color = "Klasse CH") +
+  theme_minimal()
+```
+
+### Alle unterschiedlichen CH-Klassen pro Projekttyp
+
+```{r}
+efstat_all %>% count(PROJEKTTYP, KLASSE_CH_OBER, sort = TRUE) %>% arrange(PROJEKTTYP)
+```
+
+```{r}
+efstat_all %>% count(PROJEKTTYP, KLASSE_CH_OBER="Energieeffizienz", sort = TRUE) %>% arrange(PROJEKTTYP)
+```
+
+
+```{r}
+efstat_all %>% 
+  group_by(JAHR, PROJEKTTYP) %>% 
+  summarise(
+    total_mio = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6,
+    .groups = "drop"
+  ) %>% 
+  ggplot(aes(x = JAHR, y = total_mio, color = PROJEKTTYP)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2) +
+  scale_y_continuous(labels = ~ paste0(.x, " Mio.")) +
+  scale_x_continuous(breaks = years) +
+  labs(
+    title = "Ausgabenentwicklung nach Projekttyp (2018–2024)",
+    x = "Jahr",
+    y = "CHF (Millionen)",
+    color = "Projekttyp"
+  ) +
+  theme_minimal()
+```
+
+Hier sieht man, dass alle SCCER Projekte (vorallem SCCER capacity) in 2021 plötzlich keine Finanzierung mehr haben. Dieser wechsel passiert aber von 2020 auf 2021 und hat nichts mit dem sinken der Finanzbeiträge in 2022 zu tun.
+
+
+### SCCER Projekttypen zusammengefasst
+
+```{r}
+efstat_all %>% 
+  mutate(PROJEKTTYP_GRUPPE = case_when(
+    str_detect(PROJEKTTYP, "SCCER") ~ "SCCER",
+    TRUE ~ PROJEKTTYP
+  )) %>% 
+  group_by(JAHR, PROJEKTTYP_GRUPPE) %>% 
+  summarise(
+    total_mio = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6,
+    .groups = "drop"
+  ) %>% 
+  ggplot(aes(x = JAHR, y = total_mio, color = PROJEKTTYP_GRUPPE)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2) +
+  scale_y_continuous(labels = ~ paste0(.x, " Mio.")) +
+  scale_x_continuous(breaks = years) +
+  labs(
+    title = "Ausgabenentwicklung nach Projekttyp (2018–2024)",
+    x = "Jahr",
+    y = "CHF (Millionen)",
+    color = "Projekttyp"
+  ) +
+  theme_minimal()
+```
+
+### Finanzierungsunterschied 2021 / 2022
+
+```{r}
+efstat_all %>%
+  filter(JAHR %in% c(2021, 2022)) %>%
+  group_by(VERTRAG_TITEL, KLASSE_CH_OBER, JAHR) %>%
+  summarise(
+    finanz_mio = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6,
+    .groups = "drop"
+  ) %>%
+  tidyr::pivot_wider(
+    names_from = JAHR,
+    values_from = finanz_mio,
+    names_prefix = "jahr_",
+    values_fill = 0
+  ) %>%
+  mutate(
+    diff_2022_vs_2021 = jahr_2022 - jahr_2021
+  ) %>%
+  arrange(KLASSE_CH_OBER, diff_2022_vs_2021)
+```
+
+```{r}
+efstat_all %>%
+  filter(JAHR %in% c(2021, 2022)) %>%
+  group_by(KLASSE_CH_OBER, JAHR) %>%
+  summarise(
+    total_mio = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6,
+    .groups = "drop"
+  ) %>%
+  tidyr::pivot_wider(
+    names_from = JAHR,
+    values_from = total_mio,
+    names_prefix = "jahr_",
+    values_fill = 0
+  ) %>%
+  mutate(
+    diff_2022_vs_2021 = jahr_2022 - jahr_2021
+  ) %>%
+  arrange(diff_2022_vs_2021)
+```
+Es hat vorallem in der Energieeffizienz 2022 sehr viele kleinere Finanzierungsdifferenzen gegenüber 2021, was sich zu den -36 Mio aufsummiert.
+
+### Finanzierungsunterschied 2020 / 2021
+
+```{r}
+efstat_all %>%
+  filter(JAHR %in% c(2020, 2021)) %>%
+  group_by(VERTRAG_TITEL, KLASSE_CH_OBER, JAHR) %>%
+  summarise(
+    finanz_mio = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6,
+    .groups = "drop"
+  ) %>%
+  tidyr::pivot_wider(
+    names_from = JAHR,
+    values_from = finanz_mio,
+    names_prefix = "jahr_",
+    values_fill = 0
+  ) %>%
+  mutate(
+    diff_2021_vs_2020 = jahr_2021 - jahr_2020
+  ) %>%
+  arrange(KLASSE_CH_OBER, diff_2021_vs_2020)
+```
+
+Von 2020 auf 2021 sind wie hier zu sehen ist vor allem die SCCER Projekte der auslöser für den Fall der Finanzbeiträge.
+
+```{r}
+efstat_all %>%
+  filter(JAHR %in% c(2020, 2021)) %>%
+  group_by(KLASSE_CH_OBER, JAHR) %>%
+  summarise(
+    total_mio = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6,
+    .groups = "drop"
+  ) %>%
+  tidyr::pivot_wider(
+    names_from = JAHR,
+    values_from = total_mio,
+    names_prefix = "jahr_",
+    values_fill = 0
+  ) %>%
+  mutate(
+    diff_2021_vs_2020 = jahr_2021 - jahr_2020
+  ) %>%
+  arrange(diff_2021_vs_2020)
+```
+
+### Anzahl laufende Projekte pro Jahr
+
+```{r}
+efstat_all %>%
+  filter(KLASSE_CH_OBER == "Energieeffizienz") %>%
+  group_by(JAHR) %>%
+  summarise(
+    n_projekte = n_distinct(PROJEKTID),
+    total_mio = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6
+  )
+```
+
+Die Anzahl Projekte ist immer ca. in der gleichen Spanne, das ist also nicht der Grund für den starken Finanzbeitrags-Fall in 2022.
+
+### Anzahl geendete Projekte pro Jahr
+
+```{r}
+efstat_all %>%
+  filter(KLASSE_CH_OBER == "Energieeffizienz") %>%
+  count(VERTRAG_ENDE %>% lubridate::year())
+```
+
+### Anzahl gestartete Projekte pro Jahr
+
+```{r}
+efstat_all %>%
+  filter(!is.na(VERTRAG_BEGINN)) %>%
+  mutate(start_jahr = lubridate::year(VERTRAG_BEGINN)) %>%
+  filter(start_jahr == JAHR) %>%
+  distinct(PROJEKTID, JAHR) %>%   # wichtig: beide behalten!
+  count(JAHR, name = "n_projekte")
+```
+
+### Plot laufende / neu gestartete Projekte in Energieeffizienz + Avg
+
+```{r}
+years <- 2018:2024
+
+# robuster Projektschlüssel
+efstat_proj_year <- efstat_all %>%
+  filter(KLASSE_CH_OBER == "Energieeffizienz") %>% 
+  mutate(
+    projekt_key = coalesce(PROJEKTID, VERTRAG_NUMMER, VERTRAG_TITEL),
+    beginn_jahr = year(VERTRAG_BEGINN),
+    ende_jahr   = year(VERTRAG_ENDE)
+  ) %>%
+  filter(!is.na(projekt_key), !is.na(JAHR)) %>%
+  group_by(JAHR, projekt_key) %>%
+  summarise(
+    VERTRAG_TITEL = first(VERTRAG_TITEL),
+    PROJEKTTYP = first(PROJEKTTYP),
+    beginn_jahr = first(beginn_jahr),
+    ende_jahr = first(ende_jahr),
+    projekt_ausgaben = sum(FINANZBEITRAG, na.rm = TRUE),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    laeuft = !is.na(beginn_jahr) & !is.na(ende_jahr) &
+      beginn_jahr <= JAHR & ende_jahr >= JAHR,
+    neu = !is.na(beginn_jahr) & beginn_jahr == JAHR
+  )
+
+jahr_summary <- efstat_proj_year %>%
+  filter(laeuft) %>%
+  group_by(JAHR) %>%
+  summarise(
+    n_laufend = n_distinct(projekt_key),
+    n_neu = n_distinct(projekt_key[neu]),
+    avg_ausgaben = mean(projekt_ausgaben, na.rm = TRUE) / 1e6,
+    .groups = "drop"
+  )
+
+jahr_summary
+```
+
+```{r}
+scale_factor <- max(jahr_summary$n_laufend, na.rm = TRUE) / 
+  max(jahr_summary$avg_ausgaben, na.rm = TRUE)
+
+ggplot(jahr_summary, aes(x = JAHR)) +
+  geom_col(aes(y = n_laufend, fill = "Laufende Projekte"), position = "identity", alpha = 0.7) +
+  geom_col(aes(y = n_neu, fill = "Neu gestartet"), position = "identity", alpha = 0.9) +
+  geom_line(aes(y = avg_ausgaben * scale_factor, color = "Ø Projektausgaben"), linewidth = 1.2) +
+  geom_point(aes(y = avg_ausgaben * scale_factor, color = "Ø Projektausgaben"), size = 2) +
+  scale_x_continuous(breaks = years) +
+  scale_y_continuous(
+    name = "Anzahl Projekte",
+    sec.axis = sec_axis(
+      ~ . / scale_factor,
+      name = "Ø Projektausgaben [Mio. CHF]"
+    )
+  ) +
+  scale_fill_manual(values = c(
+    "Laufende Projekte" = "grey70",
+    "Neu gestartet" = "grey40"
+  )) +
+  scale_color_manual(values = c(
+    "Ø Projektausgaben" = "black"
+  )) +
+  labs(
+    title = "Energieeffizienz: Laufende und neu gestartete Projekte sowie durchschnittliche Projektausgaben",
+    x = "Jahr",
+    fill = NULL,
+    color = NULL
+  ) +
+  theme_minimal()
+```
+
+```{r}
+efstat_all %>%
+  filter(
+    KLASSE_CH_OBER == "Energieeffizienz",
+    JAHR %in% c(2021, 2022)
+  ) %>%
+  group_by(PROJEKTTYP, JAHR) %>%
+  summarise(
+    total_mio = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6,
+    .groups = "drop"
+  ) %>%
+  tidyr::pivot_wider(
+    names_from = JAHR,
+    values_from = total_mio,
+    names_prefix = "jahr_",
+    values_fill = 0
+  ) %>%
+  mutate(diff_2022_vs_2021 = jahr_2022 - jahr_2021) %>%
+  arrange(diff_2022_vs_2021)
+```
+
+
+
+```{r}
+efstat_all %>%
+  filter(KLASSE_CH_OBER == "Energieeffizienz") %>%
+  mutate(
+    projekt_key = coalesce(PROJEKTID, VERTRAG_NUMMER, VERTRAG_TITEL),
+    start_jahr = lubridate::year(VERTRAG_BEGINN),
+    alter = JAHR - start_jahr
+  ) %>%
+  group_by(JAHR, alter) %>%
+  summarise(
+    total_mio = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6,
+    .groups = "drop"
+  ) %>%
+  ggplot(aes(x = alter, y = total_mio, color = factor(JAHR))) +
+  geom_line() +
+  labs(title = "Funding nach Projektalter", color = "Jahr") +
+  theme_minimal()
+```
+
+In diesem Plot ist gut sichtbar, dass in 2022 vor allem neu gestartete Projekte (x-Achse bei 0) weniger Finanzbeiträge verursachten/erhielten.
+
+```{r}
+efstat_all %>% 
+  filter(KLASSE_CH_OBER == "Energieeffizienz") %>% 
+  group_by(JAHR, KLASSE_CH) %>% 
+  summarise(
+    total_mio = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6,
+    .groups = "drop"
+  ) %>% 
+  ggplot(aes(x = JAHR, y = total_mio, color = KLASSE_CH)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2) +
+  scale_y_continuous(labels = ~ paste0(.x, " Mio.")) +
+  scale_x_continuous(breaks = years) +
+  labs(
+    title = "Ausgabenentwicklung nach CH Klasse (2018–2024)",
+    x = "Jahr",
+    y = "CHF (Millionen)",
+    color = "CH Klasse"
+  ) +
+  theme_minimal()
+```
+
+
+### Fazit
+Es lässt sich also kein exkater Auslöser bestimmen. Der Fall der Finanzbeiträge ist viel mehr durch "billigere" Projekte ausgelöst. Es sind nicht besonders weniger neue Projekte gestartet worden und es ist nicht ein besonders grosser Projekttyp plötzlich nicht mehr vorhanden.
