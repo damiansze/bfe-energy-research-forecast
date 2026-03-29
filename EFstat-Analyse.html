@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="de" xml:lang="de"><head>
 
 <meta charset="utf-8">
-<meta name="generator" content="quarto-1.7.32">
+<meta name="generator" content="quarto-1.8.25">
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
@@ -61,22 +61,76 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <script src="EFstat-Analyse_files/libs/clipboard/clipboard.min.js"></script>
 <script src="EFstat-Analyse_files/libs/quarto-html/quarto.js" type="module"></script>
 <script src="EFstat-Analyse_files/libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="EFstat-Analyse_files/libs/quarto-html/axe/axe-check.js" type="module"></script>
 <script src="EFstat-Analyse_files/libs/quarto-html/popper.min.js"></script>
 <script src="EFstat-Analyse_files/libs/quarto-html/tippy.umd.min.js"></script>
 <script src="EFstat-Analyse_files/libs/quarto-html/anchor.min.js"></script>
 <link href="EFstat-Analyse_files/libs/quarto-html/tippy.css" rel="stylesheet">
-<link href="EFstat-Analyse_files/libs/quarto-html/quarto-syntax-highlighting-37eea08aefeeee20ff55810ff984fec1.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<link href="EFstat-Analyse_files/libs/quarto-html/quarto-syntax-highlighting-7b89279ff1a6dce999919e0e67d4d9ec.css" rel="stylesheet" id="quarto-text-highlighting-styles">
 <script src="EFstat-Analyse_files/libs/bootstrap/bootstrap.min.js"></script>
 <link href="EFstat-Analyse_files/libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
-<link href="EFstat-Analyse_files/libs/bootstrap/bootstrap-bb462d781dde1847d9e3ccf7736099dd.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+<link href="EFstat-Analyse_files/libs/bootstrap/bootstrap-d6a003b94517c951b2d65075d42fb01b.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
 
 
 </head>
 
-<body class="fullcontent quarto-light">
+<body class="quarto-light">
 
 <div id="quarto-content" class="page-columns page-rows-contents page-layout-article">
-
+<div id="quarto-margin-sidebar" class="sidebar margin-sidebar">
+  <nav id="TOC" role="doc-toc" class="toc-active">
+    <h2 id="toc-title">Inhalt</h2>
+   
+  <ul>
+  <li><a href="#einleitung" id="toc-einleitung" class="nav-link active" data-scroll-target="#einleitung">Einleitung</a></li>
+  <li><a href="#setup" id="toc-setup" class="nav-link" data-scroll-target="#setup">Setup</a></li>
+  <li><a href="#daten-einlesenbereinigenbearbeiten" id="toc-daten-einlesenbereinigenbearbeiten" class="nav-link" data-scroll-target="#daten-einlesenbereinigenbearbeiten">Daten einlesen/bereinigen/bearbeiten</a>
+  <ul class="collapse">
+  <li><a href="#erste-strukturübersicht" id="toc-erste-strukturübersicht" class="nav-link" data-scroll-target="#erste-strukturübersicht">Erste Strukturübersicht</a></li>
+  <li><a href="#daten-bereinigen-zusammenführen" id="toc-daten-bereinigen-zusammenführen" class="nav-link" data-scroll-target="#daten-bereinigen-zusammenführen">Daten bereinigen &amp; zusammenführen</a></li>
+  <li><a href="#type-struktur" id="toc-type-struktur" class="nav-link" data-scroll-target="#type-struktur">TYPE-Struktur</a>
+  <ul class="collapse">
+  <li><a href="#projekte-ohne-reporiginal-value" id="toc-projekte-ohne-reporiginal-value" class="nav-link" data-scroll-target="#projekte-ohne-reporiginal-value">Projekte ohne REP/original value</a></li>
+  <li><a href="#type-harmonisieren" id="toc-type-harmonisieren" class="nav-link" data-scroll-target="#type-harmonisieren">TYPE harmonisieren</a></li>
+  </ul></li>
+  <li><a href="#ch-oberkategorien-erstellen" id="toc-ch-oberkategorien-erstellen" class="nav-link" data-scroll-target="#ch-oberkategorien-erstellen">CH-Oberkategorien erstellen</a></li>
+  <li><a href="#überblick-kategorische-spalten" id="toc-überblick-kategorische-spalten" class="nav-link" data-scroll-target="#überblick-kategorische-spalten">Überblick kategorische Spalten</a></li>
+  </ul></li>
+  <li><a href="#analyse-finanzbeitrag" id="toc-analyse-finanzbeitrag" class="nav-link" data-scroll-target="#analyse-finanzbeitrag">Analyse Finanzbeitrag</a>
+  <ul class="collapse">
+  <li><a href="#gesamtentwicklung" id="toc-gesamtentwicklung" class="nav-link" data-scroll-target="#gesamtentwicklung">Gesamtentwicklung</a></li>
+  <li><a href="#nach-ch-oberkategorie-absolut" id="toc-nach-ch-oberkategorie-absolut" class="nav-link" data-scroll-target="#nach-ch-oberkategorie-absolut">Nach CH-Oberkategorie (absolut)</a></li>
+  <li><a href="#nach-ch-oberkategorie-prozentual" id="toc-nach-ch-oberkategorie-prozentual" class="nav-link" data-scroll-target="#nach-ch-oberkategorie-prozentual">Nach CH-Oberkategorie (prozentual)</a></li>
+  <li><a href="#zeitreihe-pro-kategorie" id="toc-zeitreihe-pro-kategorie" class="nav-link" data-scroll-target="#zeitreihe-pro-kategorie">Zeitreihe pro Kategorie</a></li>
+  </ul></li>
+  <li><a href="#rep-analyse-zielvariable" id="toc-rep-analyse-zielvariable" class="nav-link" data-scroll-target="#rep-analyse-zielvariable">REP-Analyse (Zielvariable)</a>
+  <ul class="collapse">
+  <li><a href="#rep-pro-jahr" id="toc-rep-pro-jahr" class="nav-link" data-scroll-target="#rep-pro-jahr">REP pro Jahr</a></li>
+  <li><a href="#zusammensetzung-total" id="toc-zusammensetzung-total" class="nav-link" data-scroll-target="#zusammensetzung-total">Zusammensetzung TOTAL</a></li>
+  </ul></li>
+  <li><a href="#erste-faktorenanalyse-α-β-γ" id="toc-erste-faktorenanalyse-α-β-γ" class="nav-link" data-scroll-target="#erste-faktorenanalyse-α-β-γ">Erste Faktorenanalyse α, β, γ</a>
+  <ul class="collapse">
+  <li><a href="#faktoren-pro-jahr" id="toc-faktoren-pro-jahr" class="nav-link" data-scroll-target="#faktoren-pro-jahr">Faktoren pro Jahr</a></li>
+  <li><a href="#mittelwerte-und-standardabweichungen" id="toc-mittelwerte-und-standardabweichungen" class="nav-link" data-scroll-target="#mittelwerte-und-standardabweichungen">Mittelwerte und Standardabweichungen</a></li>
+  <li><a href="#visualisierung" id="toc-visualisierung" class="nav-link" data-scroll-target="#visualisierung">Visualisierung</a></li>
+  </ul></li>
+  <li><a href="#vertiefte-faktorenanalyse" id="toc-vertiefte-faktorenanalyse" class="nav-link" data-scroll-target="#vertiefte-faktorenanalyse">Vertiefte Faktorenanalyse</a>
+  <ul class="collapse">
+  <li><a href="#α-zerlegung-nach-ch-oberkategorie-forschungsstätte" id="toc-α-zerlegung-nach-ch-oberkategorie-forschungsstätte" class="nav-link" data-scroll-target="#α-zerlegung-nach-ch-oberkategorie-forschungsstätte">α-Zerlegung nach CH-Oberkategorie × Forschungsstätte</a>
+  <ul class="collapse">
+  <li><a href="#α-nach-ch-oberkategorie" id="toc-α-nach-ch-oberkategorie" class="nav-link" data-scroll-target="#α-nach-ch-oberkategorie">α nach CH-Oberkategorie</a></li>
+  <li><a href="#α-nach-forschungsstätte-top8-empfänger" id="toc-α-nach-forschungsstätte-top8-empfänger" class="nav-link" data-scroll-target="#α-nach-forschungsstätte-top8-empfänger">α nach Forschungsstätte (Top8-Empfänger)</a></li>
+  <li><a href="#facettierte-ansicht-α-pro-ch-oberkategorie-forschungsstätte" id="toc-facettierte-ansicht-α-pro-ch-oberkategorie-forschungsstätte" class="nav-link" data-scroll-target="#facettierte-ansicht-α-pro-ch-oberkategorie-forschungsstätte">Facettierte Ansicht: α pro CH-Oberkategorie × Forschungsstätte</a></li>
+  </ul></li>
+  <li><a href="#β-und-γ-nach-finanzquelle" id="toc-β-und-γ-nach-finanzquelle" class="nav-link" data-scroll-target="#β-und-γ-nach-finanzquelle">β und γ nach Finanzquelle</a>
+  <ul class="collapse">
+  <li><a href="#β-nach-finanzquelle" id="toc-β-nach-finanzquelle" class="nav-link" data-scroll-target="#β-nach-finanzquelle">β nach Finanzquelle</a></li>
+  <li><a href="#γ-nach-finanzquelle" id="toc-γ-nach-finanzquelle" class="nav-link" data-scroll-target="#γ-nach-finanzquelle">γ nach Finanzquelle</a></li>
+  </ul></li>
+  </ul></li>
+  </ul>
+</nav>
+</div>
 <main class="content" id="quarto-document-content">
 
 <header id="title-block-header" class="quarto-title-block default">
@@ -98,8 +152,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </header>
 
 
-<section id="einleitung" class="level2">
-<h2 class="anchored" data-anchor-id="einleitung">Einleitung</h2>
+<section id="einleitung" class="level1">
+<h1>Einleitung</h1>
 <p>Die Daten stammen aus den jährlichen <code>.rda</code>-Dateien (2018–2023) und enthalten projektbasierte Finanzierungsinformationen mit vier Komponenten:</p>
 <ul>
 <li><strong>REP</strong> – Gemeldete Projektwerte (~70.7% des Totals)</li>
@@ -108,10 +162,10 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <li><strong>CRD</strong> – Koordinationskosten (Faktor γ)</li>
 </ul>
 </section>
-<section id="setup" class="level2">
-<h2 class="anchored" data-anchor-id="setup">Setup</h2>
+<section id="setup" class="level1">
+<h1>Setup</h1>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(tidyverse)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(tidyverse)</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stderr">
 <pre><code>── Attaching core tidyverse packages ──────────────────────── tidyverse 2.0.0 ──
 ✔ dplyr     1.2.0     ✔ readr     2.2.0
@@ -124,14 +178,14 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 ✖ dplyr::lag()    masks stats::lag()
 ℹ Use the conflicted package (&lt;http://conflicted.r-lib.org/&gt;) to force all conflicts to become errors</code></pre>
 </div>
-<div class="sourceCode cell-code" id="cb3"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(ggplot2)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(ggplot2)</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 </section>
-<section id="daten-einlesen" class="level2">
-<h2 class="anchored" data-anchor-id="daten-einlesen">Daten einlesen</h2>
+<section id="daten-einlesenbereinigenbearbeiten" class="level1">
+<h1>Daten einlesen/bereinigen/bearbeiten</h1>
 <p>Jede <code>.rda</code>-Datei wird in eine separate Umgebung geladen, um Konflikte mit globalen Variablen zu vermeiden. <code>new.env()</code> stellt sicher, dass <code>load()</code> nicht direkt in den Global Environment schreibt.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb4"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>years <span class="ot">&lt;-</span> <span class="dv">2018</span><span class="sc">:</span><span class="dv">2024</span></span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>years <span class="ot">&lt;-</span> <span class="dv">2018</span><span class="sc">:</span><span class="dv">2024</span></span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>efstat_list <span class="ot">&lt;-</span> <span class="fu">map</span>(years, <span class="cf">function</span>(y) {</span>
 <span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a>  path <span class="ot">&lt;-</span> <span class="fu">paste0</span>(<span class="st">"data/"</span>, y, <span class="st">"-EFstat-Daten.rda"</span>)</span>
@@ -139,15 +193,15 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <span id="cb4-6"><a href="#cb4-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">load</span>(path, <span class="at">envir =</span> env)</span>
 <span id="cb4-7"><a href="#cb4-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">get</span>(<span class="fu">ls</span>(env)[<span class="dv">1</span>], <span class="at">envir =</span> env)</span>
 <span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a>})</span>
-<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a><span class="fu">names</span>(efstat_list) <span class="ot">&lt;-</span> <span class="fu">paste0</span>(<span class="st">"y"</span>, years)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a><span class="fu">names</span>(efstat_list) <span class="ot">&lt;-</span> <span class="fu">paste0</span>(<span class="st">"y"</span>, years)</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
-<section id="erste-strukturübersicht" class="level3">
-<h3 class="anchored" data-anchor-id="erste-strukturübersicht">Erste Strukturübersicht</h3>
+<section id="erste-strukturübersicht" class="level2">
+<h2 class="anchored" data-anchor-id="erste-strukturübersicht">Erste Strukturübersicht</h2>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb5"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="fu">walk2</span>(efstat_list, <span class="fu">names</span>(efstat_list), <span class="cf">function</span>(df, yr) {</span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="fu">walk2</span>(efstat_list, <span class="fu">names</span>(efstat_list), <span class="cf">function</span>(df, yr) {</span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">cat</span>(<span class="st">"</span><span class="sc">\n</span><span class="st">==="</span>, yr, <span class="st">"===</span><span class="sc">\n</span><span class="st">"</span>)</span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">glimpse</span>(df)</span>
-<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>})</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>})</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>
 === y2018 ===
@@ -397,12 +451,11 @@ $ TYPE                      &lt;chr&gt; "REP", "REP", "REP", "REP", "REP", "REP"
 </div>
 </div>
 </section>
-</section>
 <section id="daten-bereinigen-zusammenführen" class="level2">
 <h2 class="anchored" data-anchor-id="daten-bereinigen-zusammenführen">Daten bereinigen &amp; zusammenführen</h2>
 <p>Administrative Kontaktspalten (Adressen, Namen, E-Mails) werden entfernt. Sie sind für die statistische Analyse nicht relevant.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb7"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>cols_to_remove <span class="ot">&lt;-</span> <span class="fu">c</span>(</span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a>cols_to_remove <span class="ot">&lt;-</span> <span class="fu">c</span>(</span>
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>  <span class="st">"KONTAKT_ABTEILUNG"</span>, <span class="st">"KONTAKT_NAME"</span>, <span class="st">"KONTAKT_VORNAME"</span>,</span>
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>  <span class="st">"KONTAKT_STRASSE"</span>, <span class="st">"KONTAKT_PLZ"</span>, <span class="st">"KONTAKT_ORT"</span>,</span>
 <span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>  <span class="st">"KONTAKT_LAND"</span>, <span class="st">"KONTAKT_EMAIL"</span></span>
@@ -412,18 +465,18 @@ $ TYPE                      &lt;chr&gt; "REP", "REP", "REP", "REP", "REP", "REP"
 <span id="cb7-8"><a href="#cb7-8" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb7-9"><a href="#cb7-9" aria-hidden="true" tabindex="-1"></a><span class="co"># Alle Jahre zusammenführen (JAHR-Spalte ist bereits vorhanden)</span></span>
 <span id="cb7-10"><a href="#cb7-10" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="ot">&lt;-</span> <span class="fu">bind_rows</span>(efstat_list) <span class="sc">%&gt;%</span></span>
-<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">JAHR =</span> <span class="fu">as.integer</span>(JAHR))</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<span id="cb7-11"><a href="#cb7-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">JAHR =</span> <span class="fu">as.integer</span>(JAHR))</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 </section>
-<section id="type-struktur-vor-harmonisierung" class="level2">
-<h2 class="anchored" data-anchor-id="type-struktur-vor-harmonisierung">TYPE-Struktur vor Harmonisierung</h2>
+<section id="type-struktur" class="level2">
+<h2 class="anchored" data-anchor-id="type-struktur">TYPE-Struktur</h2>
 <p>Es kommen verschiedene Type Begriffe vor. Prüfung, ob <code>"original value"</code> (2018–2021) wirklich dasselbe ist wie <code>"REP"</code> (2022–2024) – d.h. ob die Harmonisierung gerechtfertigt ist.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb8"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="sc">%&gt;%</span></span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb8"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="sc">%&gt;%</span></span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(VERTRAG_NUMMER, JAHR) <span class="sc">%&gt;%</span></span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">types =</span> <span class="fu">paste</span>(<span class="fu">sort</span>(<span class="fu">unique</span>(TYPE)), <span class="at">collapse =</span> <span class="st">", "</span>),</span>
 <span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>            <span class="at">n_types =</span> <span class="fu">n_distinct</span>(TYPE), <span class="at">.groups =</span> <span class="st">"drop"</span>) <span class="sc">%&gt;%</span></span>
-<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">count</span>(n_types, types, <span class="at">sort =</span> <span class="cn">TRUE</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<span id="cb8-5"><a href="#cb8-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">count</span>(n_types, types, <span class="at">sort =</span> <span class="cn">TRUE</span>)</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code># A tibble: 16 × 3
    n_types types                                                               n
@@ -452,7 +505,7 @@ $ TYPE                      &lt;chr&gt; "REP", "REP", "REP", "REP", "REP", "REP"
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-Erkenntnis
+<span class="screen-reader-only">Hinweis</span>Erkenntnis
 </div>
 </div>
 <div class="callout-body-container callout-body">
@@ -462,11 +515,11 @@ Erkenntnis
 <section id="projekte-ohne-reporiginal-value" class="level3">
 <h3 class="anchored" data-anchor-id="projekte-ohne-reporiginal-value">Projekte ohne REP/original value</h3>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb10"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="sc">%&gt;%</span></span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb10"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="sc">%&gt;%</span></span>
 <span id="cb10-2"><a href="#cb10-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(VERTRAG_NUMMER, JAHR) <span class="sc">%&gt;%</span></span>
 <span id="cb10-3"><a href="#cb10-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="sc">!</span><span class="fu">any</span>(TYPE <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">"original value"</span>, <span class="st">"REP"</span>))) <span class="sc">%&gt;%</span></span>
 <span id="cb10-4"><a href="#cb10-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ungroup</span>() <span class="sc">%&gt;%</span></span>
-<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">count</span>(JAHR, TYPE)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<span id="cb10-5"><a href="#cb10-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">count</span>(JAHR, TYPE)</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code># A tibble: 14 × 3
     JAHR TYPE                                  n
@@ -487,13 +540,98 @@ Erkenntnis
 14  2024 OWN                                   7</code></pre>
 </div>
 </div>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Projekte, die KEINE REP-Zeile haben</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>projekte_ohne_rep <span class="ot">&lt;-</span> efstat_all <span class="sc">%&gt;%</span></span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(VERTRAG_NUMMER, JAHR) <span class="sc">%&gt;%</span></span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="sc">!</span><span class="fu">any</span>(TYPE <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">"original value"</span>, <span class="st">"REP"</span>))) <span class="sc">%&gt;%</span></span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ungroup</span>()</span>
+<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a><span class="co"># Prüfen: Welche Forschungsstellen und Finanzquellen sind betroffen?</span></span>
+<span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a>projekte_ohne_rep <span class="sc">%&gt;%</span></span>
+<span id="cb12-9"><a href="#cb12-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">distinct</span>(VERTRAG_NUMMER, JAHR, FORSCHUNGSSTAETTE, FINANZQUELLE) <span class="sc">%&gt;%</span></span>
+<span id="cb12-10"><a href="#cb12-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">count</span>(FORSCHUNGSSTAETTE, FINANZQUELLE, <span class="at">name =</span> <span class="st">"n_projekte"</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb12-11"><a href="#cb12-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">arrange</span>(<span class="fu">desc</span>(n_projekte))</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 5 × 3
+  FORSCHUNGSSTAETTE FINANZQUELLE n_projekte
+  &lt;chr&gt;             &lt;chr&gt;             &lt;int&gt;
+1 Bund              ENSI                 96
+2 PSI               ETH-Rat              30
+3 ETHZ              ETH-Rat              12
+4 UniBE             Kantone               8
+5 UniBS             Kantone               1</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb14"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Gegenprobe: Gibt es ENSI-Privat auch bei Projekten MIT REP?</span></span>
+<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="sc">%&gt;%</span></span>
+<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(FINANZQUELLE <span class="sc">==</span> <span class="st">"ENSI-Privat"</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">count</span>(TYPE)</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] TYPE n   
+&lt;0 rows&gt; (or 0-length row.names)</code></pre>
+</div>
+</div>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb16"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>projekte_ohne_rep <span class="sc">%&gt;%</span></span>
+<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(FINANZQUELLE <span class="sc">!=</span> <span class="st">"ENSI"</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">count</span>(FORSCHUNGSSTAETTE, FINANZQUELLE, JAHR, TYPE) <span class="sc">%&gt;%</span></span>
+<span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">print</span>(<span class="at">n =</span> <span class="cn">Inf</span>)</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 19 × 5
+   FORSCHUNGSSTAETTE FINANZQUELLE  JAHR TYPE                             n
+   &lt;chr&gt;             &lt;chr&gt;        &lt;int&gt; &lt;chr&gt;                        &lt;int&gt;
+ 1 ETHZ              ETH-Rat       2018 own contribution, calculated     5
+ 2 ETHZ              ETH-Rat       2019 own contribution, calculated     4
+ 3 ETHZ              ETH-Rat       2020 own contribution, calculated     2
+ 4 ETHZ              ETH-Rat       2024 OWN                              1
+ 5 PSI               ETH-Rat       2018 own contribution, calculated     6
+ 6 PSI               ETH-Rat       2019 own contribution, calculated     4
+ 7 PSI               ETH-Rat       2020 own contribution, calculated     4
+ 8 PSI               ETH-Rat       2021 own contribution, calculated     4
+ 9 PSI               ETH-Rat       2022 OWN                              4
+10 PSI               ETH-Rat       2023 OWN                              4
+11 PSI               ETH-Rat       2024 OWN                              4
+12 UniBE             Kantone       2018 own contribution, calculated     1
+13 UniBE             Kantone       2019 own contribution, calculated     1
+14 UniBE             Kantone       2020 own contribution, calculated     1
+15 UniBE             Kantone       2021 own contribution, calculated     2
+16 UniBE             Kantone       2022 OWN                              1
+17 UniBE             Kantone       2023 OWN                              1
+18 UniBE             Kantone       2024 OWN                              1
+19 UniBS             Kantone       2024 OWN                              1</code></pre>
+</div>
+</div>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb18"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a>projekte_ohne_rep <span class="sc">%&gt;%</span></span>
+<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(FINANZQUELLE <span class="sc">!=</span> <span class="st">"ENSI"</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(FORSCHUNGSSTAETTE, FINANZQUELLE) <span class="sc">%&gt;%</span></span>
+<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">slice_head</span>(<span class="at">n =</span> <span class="dv">3</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb18-5"><a href="#cb18-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ungroup</span>() <span class="sc">%&gt;%</span></span>
+<span id="cb18-6"><a href="#cb18-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(VERTRAG_NUMMER, JAHR, FORSCHUNGSSTAETTE, FINANZQUELLE, TYPE, FINANZBEITRAG, VERTRAG_TITEL)</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 10 × 7
+   VERTRAG_NUMMER  JAHR FORSCHUNGSSTAETTE FINANZQUELLE TYPE        FINANZBEITRAG
+   &lt;chr&gt;          &lt;int&gt; &lt;chr&gt;             &lt;chr&gt;        &lt;chr&gt;               &lt;dbl&gt;
+ 1 CTR00186        2018 ETHZ              ETH-Rat      own contri…       326498.
+ 2 CTR00267        2018 ETHZ              ETH-Rat      own contri…           NA 
+ 3 CTR00269        2018 ETHZ              ETH-Rat      own contri…        97162.
+ 4 CTR00265        2018 PSI               ETH-Rat      own contri…           NA 
+ 5 CTR00266        2018 PSI               ETH-Rat      own contri…       275000 
+ 6 CTR00270        2018 PSI               ETH-Rat      own contri…       720000 
+ 7 CTR00341        2018 UniBE             Kantone      own contri…        83138.
+ 8 CTR00341        2019 UniBE             Kantone      own contri…        76843.
+ 9 CTR00341        2020 UniBE             Kantone      own contri…        80847.
+10 CTR01110        2024 UniBS             Kantone      OWN                51916.
+# ℹ 1 more variable: VERTRAG_TITEL &lt;chr&gt;</code></pre>
+</div>
+</div>
 <div class="callout callout-style-default callout-note callout-titled">
 <div class="callout-header d-flex align-content-center">
 <div class="callout-icon-container">
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-Erkenntnis
+<span class="screen-reader-only">Hinweis</span>Erkenntnis
 </div>
 </div>
 <div class="callout-body-container callout-body">
@@ -501,22 +639,21 @@ Erkenntnis
 </div>
 </div>
 </section>
-</section>
-<section id="type-harmonisieren" class="level2">
-<h2 class="anchored" data-anchor-id="type-harmonisieren">TYPE harmonisieren</h2>
+<section id="type-harmonisieren" class="level3">
+<h3 class="anchored" data-anchor-id="type-harmonisieren">TYPE harmonisieren</h3>
 <p>Die Jahre 2018–2021 verwenden andere Bezeichnungen als 2022–2024. Das Mapping basiert auf der EDA-Prüfung oben.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb12"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="ot">&lt;-</span> efstat_all <span class="sc">%&gt;%</span></span>
-<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">TYPE =</span> <span class="fu">case_when</span>(</span>
-<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>    TYPE <span class="sc">==</span> <span class="st">"original value"</span>                    <span class="sc">~</span> <span class="st">"REP"</span>,</span>
-<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>    TYPE <span class="sc">==</span> <span class="st">"own contribution, calculated"</span>      <span class="sc">~</span> <span class="st">"OWN"</span>,</span>
-<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a>    TYPE <span class="sc">==</span> <span class="st">"overhead compensation, calculated"</span> <span class="sc">~</span> <span class="st">"OHC"</span>,</span>
-<span id="cb12-6"><a href="#cb12-6" aria-hidden="true" tabindex="-1"></a>    TYPE <span class="sc">==</span> <span class="st">"research coordination, calculated"</span> <span class="sc">~</span> <span class="st">"CRD"</span>,</span>
-<span id="cb12-7"><a href="#cb12-7" aria-hidden="true" tabindex="-1"></a>    <span class="cn">TRUE</span> <span class="sc">~</span> TYPE</span>
-<span id="cb12-8"><a href="#cb12-8" aria-hidden="true" tabindex="-1"></a>  ))</span>
-<span id="cb12-9"><a href="#cb12-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb12-10"><a href="#cb12-10" aria-hidden="true" tabindex="-1"></a><span class="co"># Prüfung: alle Jahre einheitlich?</span></span>
-<span id="cb12-11"><a href="#cb12-11" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="sc">%&gt;%</span> <span class="fu">count</span>(JAHR, TYPE)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb20"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="ot">&lt;-</span> efstat_all <span class="sc">%&gt;%</span></span>
+<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">TYPE =</span> <span class="fu">case_when</span>(</span>
+<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a>    TYPE <span class="sc">==</span> <span class="st">"original value"</span>                    <span class="sc">~</span> <span class="st">"REP"</span>,</span>
+<span id="cb20-4"><a href="#cb20-4" aria-hidden="true" tabindex="-1"></a>    TYPE <span class="sc">==</span> <span class="st">"own contribution, calculated"</span>      <span class="sc">~</span> <span class="st">"OWN"</span>,</span>
+<span id="cb20-5"><a href="#cb20-5" aria-hidden="true" tabindex="-1"></a>    TYPE <span class="sc">==</span> <span class="st">"overhead compensation, calculated"</span> <span class="sc">~</span> <span class="st">"OHC"</span>,</span>
+<span id="cb20-6"><a href="#cb20-6" aria-hidden="true" tabindex="-1"></a>    TYPE <span class="sc">==</span> <span class="st">"research coordination, calculated"</span> <span class="sc">~</span> <span class="st">"CRD"</span>,</span>
+<span id="cb20-7"><a href="#cb20-7" aria-hidden="true" tabindex="-1"></a>    <span class="cn">TRUE</span> <span class="sc">~</span> TYPE</span>
+<span id="cb20-8"><a href="#cb20-8" aria-hidden="true" tabindex="-1"></a>  ))</span>
+<span id="cb20-9"><a href="#cb20-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb20-10"><a href="#cb20-10" aria-hidden="true" tabindex="-1"></a><span class="co"># Prüfung: alle Jahre einheitlich?</span></span>
+<span id="cb20-11"><a href="#cb20-11" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="sc">%&gt;%</span> <span class="fu">count</span>(JAHR, TYPE)</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>   JAHR TYPE    n
 1  2018  CRD 1432
@@ -550,6 +687,7 @@ Erkenntnis
 </div>
 </div>
 </section>
+</section>
 <section id="ch-oberkategorien-erstellen" class="level2">
 <h2 class="anchored" data-anchor-id="ch-oberkategorien-erstellen">CH-Oberkategorien erstellen</h2>
 <p><code>KLASSE_CH</code> enthält 28 Unterklassen. Die erste Ziffer bestimmt die Oberkategorie:</p>
@@ -580,16 +718,16 @@ Erkenntnis
 </tbody>
 </table>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb14"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="ot">&lt;-</span> efstat_all <span class="sc">%&gt;%</span></span>
-<span id="cb14-2"><a href="#cb14-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">KLASSE_CH_OBER =</span> <span class="fu">case_when</span>(</span>
-<span id="cb14-3"><a href="#cb14-3" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_starts</span>(KLASSE_CH, <span class="st">"1"</span>) <span class="sc">~</span> <span class="st">"Energieeffizienz"</span>,</span>
-<span id="cb14-4"><a href="#cb14-4" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_starts</span>(KLASSE_CH, <span class="st">"2"</span>) <span class="sc">~</span> <span class="st">"Erneuerbare Energien"</span>,</span>
-<span id="cb14-5"><a href="#cb14-5" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_starts</span>(KLASSE_CH, <span class="st">"3"</span>) <span class="sc">~</span> <span class="st">"Kernenergie"</span>,</span>
-<span id="cb14-6"><a href="#cb14-6" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_starts</span>(KLASSE_CH, <span class="st">"4"</span>) <span class="sc">~</span> <span class="st">"Querschnittsthemen"</span>,</span>
-<span id="cb14-7"><a href="#cb14-7" aria-hidden="true" tabindex="-1"></a>    <span class="cn">TRUE</span> <span class="sc">~</span> <span class="cn">NA_character_</span></span>
-<span id="cb14-8"><a href="#cb14-8" aria-hidden="true" tabindex="-1"></a>  ))</span>
-<span id="cb14-9"><a href="#cb14-9" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb14-10"><a href="#cb14-10" aria-hidden="true" tabindex="-1"></a><span class="fu">glimpse</span>(efstat_all)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb22"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="ot">&lt;-</span> efstat_all <span class="sc">%&gt;%</span></span>
+<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">KLASSE_CH_OBER =</span> <span class="fu">case_when</span>(</span>
+<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_starts</span>(KLASSE_CH, <span class="st">"1"</span>) <span class="sc">~</span> <span class="st">"Energieeffizienz"</span>,</span>
+<span id="cb22-4"><a href="#cb22-4" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_starts</span>(KLASSE_CH, <span class="st">"2"</span>) <span class="sc">~</span> <span class="st">"Erneuerbare Energien"</span>,</span>
+<span id="cb22-5"><a href="#cb22-5" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_starts</span>(KLASSE_CH, <span class="st">"3"</span>) <span class="sc">~</span> <span class="st">"Kernenergie"</span>,</span>
+<span id="cb22-6"><a href="#cb22-6" aria-hidden="true" tabindex="-1"></a>    <span class="fu">str_starts</span>(KLASSE_CH, <span class="st">"4"</span>) <span class="sc">~</span> <span class="st">"Querschnittsthemen"</span>,</span>
+<span id="cb22-7"><a href="#cb22-7" aria-hidden="true" tabindex="-1"></a>    <span class="cn">TRUE</span> <span class="sc">~</span> <span class="cn">NA_character_</span></span>
+<span id="cb22-8"><a href="#cb22-8" aria-hidden="true" tabindex="-1"></a>  ))</span>
+<span id="cb22-9"><a href="#cb22-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb22-10"><a href="#cb22-10" aria-hidden="true" tabindex="-1"></a><span class="fu">glimpse</span>(efstat_all)</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>Rows: 34,511
 Columns: 24
@@ -623,15 +761,15 @@ $ KLASSE_CH_OBER            &lt;chr&gt; "Erneuerbare Energien", "Querschnittsthe
 <section id="überblick-kategorische-spalten" class="level2">
 <h2 class="anchored" data-anchor-id="überblick-kategorische-spalten">Überblick kategorische Spalten</h2>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb16"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb16-1"><a href="#cb16-1" aria-hidden="true" tabindex="-1"></a>cols <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="st">"TYPE"</span>, <span class="st">"FORSCHUNGSSTELLE"</span>, <span class="st">"FORSCHUNGSSTAETTE"</span>,</span>
-<span id="cb16-2"><a href="#cb16-2" aria-hidden="true" tabindex="-1"></a>          <span class="st">"PROJEKTTYP"</span>, <span class="st">"FINANZQUELLE"</span>, <span class="st">"KLASSE_CH"</span>, <span class="st">"DATENHERKUNFT"</span>)</span>
-<span id="cb16-3"><a href="#cb16-3" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb16-4"><a href="#cb16-4" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> (col <span class="cf">in</span> cols) {</span>
-<span id="cb16-5"><a href="#cb16-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">cat</span>(<span class="st">"</span><span class="sc">\n</span><span class="st">==="</span>, col, <span class="st">"===</span><span class="sc">\n</span><span class="st">"</span>)</span>
-<span id="cb16-6"><a href="#cb16-6" aria-hidden="true" tabindex="-1"></a>  efstat_all <span class="sc">%&gt;%</span></span>
-<span id="cb16-7"><a href="#cb16-7" aria-hidden="true" tabindex="-1"></a>    <span class="fu">count</span>(.data[[col]], <span class="at">sort =</span> <span class="cn">TRUE</span>) <span class="sc">%&gt;%</span></span>
-<span id="cb16-8"><a href="#cb16-8" aria-hidden="true" tabindex="-1"></a>    <span class="fu">print</span>()</span>
-<span id="cb16-9"><a href="#cb16-9" aria-hidden="true" tabindex="-1"></a>}</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb24"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a>cols <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="st">"TYPE"</span>, <span class="st">"FORSCHUNGSSTELLE"</span>, <span class="st">"FORSCHUNGSSTAETTE"</span>,</span>
+<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a>          <span class="st">"PROJEKTTYP"</span>, <span class="st">"FINANZQUELLE"</span>, <span class="st">"KLASSE_CH"</span>, <span class="st">"DATENHERKUNFT"</span>)</span>
+<span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb24-4"><a href="#cb24-4" aria-hidden="true" tabindex="-1"></a><span class="cf">for</span> (col <span class="cf">in</span> cols) {</span>
+<span id="cb24-5"><a href="#cb24-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">cat</span>(<span class="st">"</span><span class="sc">\n</span><span class="st">==="</span>, col, <span class="st">"===</span><span class="sc">\n</span><span class="st">"</span>)</span>
+<span id="cb24-6"><a href="#cb24-6" aria-hidden="true" tabindex="-1"></a>  efstat_all <span class="sc">%&gt;%</span></span>
+<span id="cb24-7"><a href="#cb24-7" aria-hidden="true" tabindex="-1"></a>    <span class="fu">count</span>(.data[[col]], <span class="at">sort =</span> <span class="cn">TRUE</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb24-8"><a href="#cb24-8" aria-hidden="true" tabindex="-1"></a>    <span class="fu">print</span>()</span>
+<span id="cb24-9"><a href="#cb24-9" aria-hidden="true" tabindex="-1"></a>}</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>
 === TYPE ===
@@ -806,19 +944,20 @@ $ KLASSE_CH_OBER            &lt;chr&gt; "Erneuerbare Energien", "Querschnittsthe
 </div>
 </div>
 </section>
-<section id="visualisierungen-finanzbeitrag-gesamt" class="level2">
-<h2 class="anchored" data-anchor-id="visualisierungen-finanzbeitrag-gesamt">Visualisierungen – Finanzbeitrag Gesamt</h2>
+</section>
+<section id="analyse-finanzbeitrag" class="level1">
+<h1>Analyse Finanzbeitrag</h1>
 <p>Finanzbeitrag = REP + OWN + OHC + CRD</p>
-<section id="gesamtentwicklung" class="level3">
-<h3 class="anchored" data-anchor-id="gesamtentwicklung">Gesamtentwicklung</h3>
+<section id="gesamtentwicklung" class="level2">
+<h2 class="anchored" data-anchor-id="gesamtentwicklung">Gesamtentwicklung</h2>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb18"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb18-1"><a href="#cb18-1" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="sc">%&gt;%</span></span>
-<span id="cb18-2"><a href="#cb18-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(JAHR) <span class="sc">%&gt;%</span></span>
-<span id="cb18-3"><a href="#cb18-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">total =</span> <span class="fu">sum</span>(FINANZBEITRAG, <span class="at">na.rm =</span> <span class="cn">TRUE</span>) <span class="sc">/</span> <span class="fl">1e6</span>) <span class="sc">%&gt;%</span></span>
-<span id="cb18-4"><a href="#cb18-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">x =</span> <span class="fu">factor</span>(JAHR), <span class="at">y =</span> total)) <span class="sc">+</span></span>
-<span id="cb18-5"><a href="#cb18-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_col</span>(<span class="at">fill =</span> <span class="st">"steelblue"</span>) <span class="sc">+</span></span>
-<span id="cb18-6"><a href="#cb18-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"Jahr"</span>, <span class="at">y =</span> <span class="st">"Finanzbeitrag [Mio. CHF]"</span>) <span class="sc">+</span></span>
-<span id="cb18-7"><a href="#cb18-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>()</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb26"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="sc">%&gt;%</span></span>
+<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(JAHR) <span class="sc">%&gt;%</span></span>
+<span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">total =</span> <span class="fu">sum</span>(FINANZBEITRAG, <span class="at">na.rm =</span> <span class="cn">TRUE</span>) <span class="sc">/</span> <span class="fl">1e6</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb26-4"><a href="#cb26-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">x =</span> <span class="fu">factor</span>(JAHR), <span class="at">y =</span> total)) <span class="sc">+</span></span>
+<span id="cb26-5"><a href="#cb26-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_col</span>(<span class="at">fill =</span> <span class="st">"steelblue"</span>) <span class="sc">+</span></span>
+<span id="cb26-6"><a href="#cb26-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"Jahr"</span>, <span class="at">y =</span> <span class="st">"Finanzbeitrag [Mio. CHF]"</span>) <span class="sc">+</span></span>
+<span id="cb26-7"><a href="#cb26-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>()</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output-display">
 <div id="fig-total" class="quarto-float quarto-figure quarto-figure-center anchored">
 <figure class="quarto-float quarto-float-fig figure">
@@ -826,23 +965,23 @@ $ KLASSE_CH_OBER            &lt;chr&gt; "Erneuerbare Energien", "Querschnittsthe
 <img src="EFstat-Analyse_files/figure-html/fig-total-1.png" class="img-fluid figure-img" width="672">
 </div>
 <figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-total-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-Figure&nbsp;1: Entwicklung Finanzbeitrag über die Jahre (alle TYPE summiert, inkl. REP + OWN + OHC + CRD)
+Abbildung&nbsp;1: Entwicklung Finanzbeitrag über die Jahre (alle TYPE summiert, inkl. REP + OWN + OHC + CRD)
 </figcaption>
 </figure>
 </div>
 </div>
 </div>
 </section>
-<section id="nach-ch-oberkategorie-absolut" class="level3">
-<h3 class="anchored" data-anchor-id="nach-ch-oberkategorie-absolut">Nach CH-Oberkategorie (absolut)</h3>
+<section id="nach-ch-oberkategorie-absolut" class="level2">
+<h2 class="anchored" data-anchor-id="nach-ch-oberkategorie-absolut">Nach CH-Oberkategorie (absolut)</h2>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb19"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="sc">%&gt;%</span></span>
-<span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(JAHR, KLASSE_CH_OBER) <span class="sc">%&gt;%</span></span>
-<span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">total =</span> <span class="fu">sum</span>(FINANZBEITRAG, <span class="at">na.rm =</span> <span class="cn">TRUE</span>) <span class="sc">/</span> <span class="fl">1e6</span>, <span class="at">.groups =</span> <span class="st">"drop"</span>) <span class="sc">%&gt;%</span></span>
-<span id="cb19-4"><a href="#cb19-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">x =</span> <span class="fu">factor</span>(JAHR), <span class="at">y =</span> total, <span class="at">fill =</span> KLASSE_CH_OBER)) <span class="sc">+</span></span>
-<span id="cb19-5"><a href="#cb19-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_col</span>() <span class="sc">+</span></span>
-<span id="cb19-6"><a href="#cb19-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"Jahr"</span>, <span class="at">y =</span> <span class="st">"Finanzbeitrag [Mio. CHF]"</span>, <span class="at">fill =</span> <span class="st">"Klasse CH"</span>) <span class="sc">+</span></span>
-<span id="cb19-7"><a href="#cb19-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>()</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb27"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="sc">%&gt;%</span></span>
+<span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(JAHR, KLASSE_CH_OBER) <span class="sc">%&gt;%</span></span>
+<span id="cb27-3"><a href="#cb27-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">total =</span> <span class="fu">sum</span>(FINANZBEITRAG, <span class="at">na.rm =</span> <span class="cn">TRUE</span>) <span class="sc">/</span> <span class="fl">1e6</span>, <span class="at">.groups =</span> <span class="st">"drop"</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb27-4"><a href="#cb27-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">x =</span> <span class="fu">factor</span>(JAHR), <span class="at">y =</span> total, <span class="at">fill =</span> KLASSE_CH_OBER)) <span class="sc">+</span></span>
+<span id="cb27-5"><a href="#cb27-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_col</span>() <span class="sc">+</span></span>
+<span id="cb27-6"><a href="#cb27-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"Jahr"</span>, <span class="at">y =</span> <span class="st">"Finanzbeitrag [Mio. CHF]"</span>, <span class="at">fill =</span> <span class="st">"Klasse CH"</span>) <span class="sc">+</span></span>
+<span id="cb27-7"><a href="#cb27-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>()</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output-display">
 <div id="fig-ch-klasse-absolut" class="quarto-float quarto-figure quarto-figure-center anchored">
 <figure class="quarto-float quarto-float-fig figure">
@@ -850,26 +989,26 @@ Figure&nbsp;1: Entwicklung Finanzbeitrag über die Jahre (alle TYPE summiert, in
 <img src="EFstat-Analyse_files/figure-html/fig-ch-klasse-absolut-1.png" class="img-fluid figure-img" width="672">
 </div>
 <figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-ch-klasse-absolut-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-Figure&nbsp;2: Finanzbeitrag nach CH-Klasse über die Jahre
+Abbildung&nbsp;2: Finanzbeitrag nach CH-Klasse über die Jahre
 </figcaption>
 </figure>
 </div>
 </div>
 </div>
 </section>
-<section id="nach-ch-oberkategorie-prozentual" class="level3">
-<h3 class="anchored" data-anchor-id="nach-ch-oberkategorie-prozentual">Nach CH-Oberkategorie (prozentual)</h3>
+<section id="nach-ch-oberkategorie-prozentual" class="level2">
+<h2 class="anchored" data-anchor-id="nach-ch-oberkategorie-prozentual">Nach CH-Oberkategorie (prozentual)</h2>
 <p>Normalisierung erlaubt den Vergleich der relativen Anteile unabhängig vom Gesamtvolumen und zeigt strukturelle Verschiebungen.</p>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb20"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb20-1"><a href="#cb20-1" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="sc">%&gt;%</span></span>
-<span id="cb20-2"><a href="#cb20-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(JAHR, KLASSE_CH_OBER) <span class="sc">%&gt;%</span></span>
-<span id="cb20-3"><a href="#cb20-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">total =</span> <span class="fu">sum</span>(FINANZBEITRAG, <span class="at">na.rm =</span> <span class="cn">TRUE</span>), <span class="at">.groups =</span> <span class="st">"drop"</span>) <span class="sc">%&gt;%</span></span>
-<span id="cb20-4"><a href="#cb20-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(JAHR) <span class="sc">%&gt;%</span></span>
-<span id="cb20-5"><a href="#cb20-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">share =</span> total <span class="sc">/</span> <span class="fu">sum</span>(total) <span class="sc">*</span> <span class="dv">100</span>) <span class="sc">%&gt;%</span></span>
-<span id="cb20-6"><a href="#cb20-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">x =</span> <span class="fu">factor</span>(JAHR), <span class="at">y =</span> share, <span class="at">fill =</span> KLASSE_CH_OBER)) <span class="sc">+</span></span>
-<span id="cb20-7"><a href="#cb20-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_col</span>() <span class="sc">+</span></span>
-<span id="cb20-8"><a href="#cb20-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"Jahr"</span>, <span class="at">y =</span> <span class="st">"Anteil [%]"</span>, <span class="at">fill =</span> <span class="st">"Klasse CH"</span>) <span class="sc">+</span></span>
-<span id="cb20-9"><a href="#cb20-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>()</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb28"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="sc">%&gt;%</span></span>
+<span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(JAHR, KLASSE_CH_OBER) <span class="sc">%&gt;%</span></span>
+<span id="cb28-3"><a href="#cb28-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">total =</span> <span class="fu">sum</span>(FINANZBEITRAG, <span class="at">na.rm =</span> <span class="cn">TRUE</span>), <span class="at">.groups =</span> <span class="st">"drop"</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb28-4"><a href="#cb28-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(JAHR) <span class="sc">%&gt;%</span></span>
+<span id="cb28-5"><a href="#cb28-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">share =</span> total <span class="sc">/</span> <span class="fu">sum</span>(total) <span class="sc">*</span> <span class="dv">100</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb28-6"><a href="#cb28-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">x =</span> <span class="fu">factor</span>(JAHR), <span class="at">y =</span> share, <span class="at">fill =</span> KLASSE_CH_OBER)) <span class="sc">+</span></span>
+<span id="cb28-7"><a href="#cb28-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_col</span>() <span class="sc">+</span></span>
+<span id="cb28-8"><a href="#cb28-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"Jahr"</span>, <span class="at">y =</span> <span class="st">"Anteil [%]"</span>, <span class="at">fill =</span> <span class="st">"Klasse CH"</span>) <span class="sc">+</span></span>
+<span id="cb28-9"><a href="#cb28-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>()</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output-display">
 <div id="fig-ch-klasse-prozent" class="quarto-float quarto-figure quarto-figure-center anchored">
 <figure class="quarto-float quarto-float-fig figure">
@@ -877,24 +1016,24 @@ Figure&nbsp;2: Finanzbeitrag nach CH-Klasse über die Jahre
 <img src="EFstat-Analyse_files/figure-html/fig-ch-klasse-prozent-1.png" class="img-fluid figure-img" width="672">
 </div>
 <figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-ch-klasse-prozent-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-Figure&nbsp;3: Prozentuale Verteilung Finanzbeitrag nach CH-Klasse
+Abbildung&nbsp;3: Prozentuale Verteilung Finanzbeitrag nach CH-Klasse
 </figcaption>
 </figure>
 </div>
 </div>
 </div>
 </section>
-<section id="zeitreihe-pro-kategorie" class="level3">
-<h3 class="anchored" data-anchor-id="zeitreihe-pro-kategorie">Zeitreihe pro Kategorie</h3>
+<section id="zeitreihe-pro-kategorie" class="level2">
+<h2 class="anchored" data-anchor-id="zeitreihe-pro-kategorie">Zeitreihe pro Kategorie</h2>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb21"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="sc">%&gt;%</span></span>
-<span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(JAHR, KLASSE_CH_OBER) <span class="sc">%&gt;%</span></span>
-<span id="cb21-3"><a href="#cb21-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">total =</span> <span class="fu">sum</span>(FINANZBEITRAG, <span class="at">na.rm =</span> <span class="cn">TRUE</span>) <span class="sc">/</span> <span class="fl">1e6</span>, <span class="at">.groups =</span> <span class="st">"drop"</span>) <span class="sc">%&gt;%</span></span>
-<span id="cb21-4"><a href="#cb21-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">x =</span> JAHR, <span class="at">y =</span> total, <span class="at">color =</span> KLASSE_CH_OBER)) <span class="sc">+</span></span>
-<span id="cb21-5"><a href="#cb21-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_line</span>() <span class="sc">+</span></span>
-<span id="cb21-6"><a href="#cb21-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_point</span>() <span class="sc">+</span></span>
-<span id="cb21-7"><a href="#cb21-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"Jahr"</span>, <span class="at">y =</span> <span class="st">"Finanzbeitrag [Mio. CHF]"</span>, <span class="at">color =</span> <span class="st">"Klasse CH"</span>) <span class="sc">+</span></span>
-<span id="cb21-8"><a href="#cb21-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>()</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb29"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="sc">%&gt;%</span></span>
+<span id="cb29-2"><a href="#cb29-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(JAHR, KLASSE_CH_OBER) <span class="sc">%&gt;%</span></span>
+<span id="cb29-3"><a href="#cb29-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">total =</span> <span class="fu">sum</span>(FINANZBEITRAG, <span class="at">na.rm =</span> <span class="cn">TRUE</span>) <span class="sc">/</span> <span class="fl">1e6</span>, <span class="at">.groups =</span> <span class="st">"drop"</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb29-4"><a href="#cb29-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">x =</span> JAHR, <span class="at">y =</span> total, <span class="at">color =</span> KLASSE_CH_OBER)) <span class="sc">+</span></span>
+<span id="cb29-5"><a href="#cb29-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_line</span>() <span class="sc">+</span></span>
+<span id="cb29-6"><a href="#cb29-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_point</span>() <span class="sc">+</span></span>
+<span id="cb29-7"><a href="#cb29-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"Jahr"</span>, <span class="at">y =</span> <span class="st">"Finanzbeitrag [Mio. CHF]"</span>, <span class="at">color =</span> <span class="st">"Klasse CH"</span>) <span class="sc">+</span></span>
+<span id="cb29-8"><a href="#cb29-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>()</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output-display">
 <div id="fig-zeitreihe-klasse" class="quarto-float quarto-figure quarto-figure-center anchored">
 <figure class="quarto-float quarto-float-fig figure">
@@ -902,7 +1041,7 @@ Figure&nbsp;3: Prozentuale Verteilung Finanzbeitrag nach CH-Klasse
 <img src="EFstat-Analyse_files/figure-html/fig-zeitreihe-klasse-1.png" class="img-fluid figure-img" width="672">
 </div>
 <figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-zeitreihe-klasse-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-Figure&nbsp;4: Trends und Volatilität pro CH-Oberkategorie
+Abbildung&nbsp;4: Trends und Volatilität pro CH-Oberkategorie
 </figcaption>
 </figure>
 </div>
@@ -910,24 +1049,24 @@ Figure&nbsp;4: Trends und Volatilität pro CH-Oberkategorie
 </div>
 </section>
 </section>
-<section id="rep-analyse-zielvariable" class="level2">
-<h2 class="anchored" data-anchor-id="rep-analyse-zielvariable">REP-Analyse (Zielvariable)</h2>
+<section id="rep-analyse-zielvariable" class="level1">
+<h1>REP-Analyse (Zielvariable)</h1>
 <p>REP = gemeldete Projektwerte direkt aus den Projektdatenbanken. Laut Projektbeschrieb macht REP ca. 70.7% des Totals aus und ist die Zielvariable des Prognosemodells.</p>
 <p>OWN, OHC und CRD werden danach mit Faktoren α, β, γ berechnet:</p>
 <p>OWN = α × REP</p>
 <p>OHC = β × REP</p>
 <p>CRD = γ × REP</p>
-<section id="rep-pro-jahr" class="level3">
-<h3 class="anchored" data-anchor-id="rep-pro-jahr">REP pro Jahr</h3>
+<section id="rep-pro-jahr" class="level2">
+<h2 class="anchored" data-anchor-id="rep-pro-jahr">REP pro Jahr</h2>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb22"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="sc">%&gt;%</span></span>
-<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(TYPE <span class="sc">==</span> <span class="st">"REP"</span>) <span class="sc">%&gt;%</span></span>
-<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(JAHR) <span class="sc">%&gt;%</span></span>
-<span id="cb22-4"><a href="#cb22-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(</span>
-<span id="cb22-5"><a href="#cb22-5" aria-hidden="true" tabindex="-1"></a>    <span class="at">total_rep  =</span> <span class="fu">sum</span>(FINANZBEITRAG, <span class="at">na.rm =</span> <span class="cn">TRUE</span>) <span class="sc">/</span> <span class="fl">1e6</span>,</span>
-<span id="cb22-6"><a href="#cb22-6" aria-hidden="true" tabindex="-1"></a>    <span class="at">n_projects =</span> <span class="fu">n</span>(),</span>
-<span id="cb22-7"><a href="#cb22-7" aria-hidden="true" tabindex="-1"></a>    <span class="at">n_na       =</span> <span class="fu">sum</span>(<span class="fu">is.na</span>(FINANZBEITRAG))</span>
-<span id="cb22-8"><a href="#cb22-8" aria-hidden="true" tabindex="-1"></a>  )</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb30"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="sc">%&gt;%</span></span>
+<span id="cb30-2"><a href="#cb30-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(TYPE <span class="sc">==</span> <span class="st">"REP"</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb30-3"><a href="#cb30-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(JAHR) <span class="sc">%&gt;%</span></span>
+<span id="cb30-4"><a href="#cb30-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(</span>
+<span id="cb30-5"><a href="#cb30-5" aria-hidden="true" tabindex="-1"></a>    <span class="at">total_rep  =</span> <span class="fu">sum</span>(FINANZBEITRAG, <span class="at">na.rm =</span> <span class="cn">TRUE</span>) <span class="sc">/</span> <span class="fl">1e6</span>,</span>
+<span id="cb30-6"><a href="#cb30-6" aria-hidden="true" tabindex="-1"></a>    <span class="at">n_projects =</span> <span class="fu">n</span>(),</span>
+<span id="cb30-7"><a href="#cb30-7" aria-hidden="true" tabindex="-1"></a>    <span class="at">n_na       =</span> <span class="fu">sum</span>(<span class="fu">is.na</span>(FINANZBEITRAG))</span>
+<span id="cb30-8"><a href="#cb30-8" aria-hidden="true" tabindex="-1"></a>  )</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code># A tibble: 7 × 4
    JAHR total_rep n_projects  n_na
@@ -947,7 +1086,7 @@ Figure&nbsp;4: Trends und Volatilität pro CH-Oberkategorie
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-Erkenntnis
+<span class="screen-reader-only">Hinweis</span>Erkenntnis
 </div>
 </div>
 <div class="callout-body-container callout-body">
@@ -955,17 +1094,17 @@ Erkenntnis
 </div>
 </div>
 </section>
-<section id="zusammensetzung-total" class="level3">
-<h3 class="anchored" data-anchor-id="zusammensetzung-total">Zusammensetzung TOTAL</h3>
+<section id="zusammensetzung-total" class="level2">
+<h2 class="anchored" data-anchor-id="zusammensetzung-total">Zusammensetzung TOTAL</h2>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb24"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="sc">%&gt;%</span></span>
-<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(JAHR, TYPE) <span class="sc">%&gt;%</span></span>
-<span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">total =</span> <span class="fu">sum</span>(FINANZBEITRAG, <span class="at">na.rm =</span> <span class="cn">TRUE</span>) <span class="sc">/</span> <span class="fl">1e6</span>, <span class="at">.groups =</span> <span class="st">"drop"</span>) <span class="sc">%&gt;%</span></span>
-<span id="cb24-4"><a href="#cb24-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pivot_wider</span>(<span class="at">names_from =</span> TYPE, <span class="at">values_from =</span> total) <span class="sc">%&gt;%</span></span>
-<span id="cb24-5"><a href="#cb24-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
-<span id="cb24-6"><a href="#cb24-6" aria-hidden="true" tabindex="-1"></a>    <span class="at">TOTAL     =</span> REP <span class="sc">+</span> OWN <span class="sc">+</span> OHC <span class="sc">+</span> CRD,</span>
-<span id="cb24-7"><a href="#cb24-7" aria-hidden="true" tabindex="-1"></a>    <span class="at">rep_share =</span> REP <span class="sc">/</span> TOTAL <span class="sc">*</span> <span class="dv">100</span></span>
-<span id="cb24-8"><a href="#cb24-8" aria-hidden="true" tabindex="-1"></a>  )</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb32"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="sc">%&gt;%</span></span>
+<span id="cb32-2"><a href="#cb32-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(JAHR, TYPE) <span class="sc">%&gt;%</span></span>
+<span id="cb32-3"><a href="#cb32-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">total =</span> <span class="fu">sum</span>(FINANZBEITRAG, <span class="at">na.rm =</span> <span class="cn">TRUE</span>) <span class="sc">/</span> <span class="fl">1e6</span>, <span class="at">.groups =</span> <span class="st">"drop"</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb32-4"><a href="#cb32-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pivot_wider</span>(<span class="at">names_from =</span> TYPE, <span class="at">values_from =</span> total) <span class="sc">%&gt;%</span></span>
+<span id="cb32-5"><a href="#cb32-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb32-6"><a href="#cb32-6" aria-hidden="true" tabindex="-1"></a>    <span class="at">TOTAL     =</span> REP <span class="sc">+</span> OWN <span class="sc">+</span> OHC <span class="sc">+</span> CRD,</span>
+<span id="cb32-7"><a href="#cb32-7" aria-hidden="true" tabindex="-1"></a>    <span class="at">rep_share =</span> REP <span class="sc">/</span> TOTAL <span class="sc">*</span> <span class="dv">100</span></span>
+<span id="cb32-8"><a href="#cb32-8" aria-hidden="true" tabindex="-1"></a>  )</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code># A tibble: 7 × 7
    JAHR   CRD   OHC   OWN   REP TOTAL rep_share
@@ -985,7 +1124,7 @@ Erkenntnis
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-Erkenntnis
+<span class="screen-reader-only">Hinweis</span>Erkenntnis
 </div>
 </div>
 <div class="callout-body-container callout-body">
@@ -994,29 +1133,29 @@ Erkenntnis
 </div>
 </section>
 </section>
-<section id="faktoren-α-β-γ" class="level2">
-<h2 class="anchored" data-anchor-id="faktoren-α-β-γ">Faktoren α, β, γ</h2>
+<section id="erste-faktorenanalyse-α-β-γ" class="level1">
+<h1>Erste Faktorenanalyse α, β, γ</h1>
 <ul>
 <li><strong>α = OWN / REP</strong> (Eigenleistung relativ zu REP)</li>
 <li><strong>β = OHC / REP</strong> (Overhead relativ zu REP)</li>
 <li><strong>γ = CRD / REP</strong> (Koordination relativ zu REP)</li>
 </ul>
 <p>Das Modell verwendet Vorjahresfaktoren – je stabiler die Faktoren, desto zuverlässiger funktioniert dieser Ansatz.</p>
-<section id="faktoren-pro-jahr" class="level3">
-<h3 class="anchored" data-anchor-id="faktoren-pro-jahr">Faktoren pro Jahr</h3>
+<section id="faktoren-pro-jahr" class="level2">
+<h2 class="anchored" data-anchor-id="faktoren-pro-jahr">Faktoren pro Jahr</h2>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb26"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a>factors <span class="ot">&lt;-</span> efstat_all <span class="sc">%&gt;%</span></span>
-<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(JAHR, TYPE) <span class="sc">%&gt;%</span></span>
-<span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">total =</span> <span class="fu">sum</span>(FINANZBEITRAG, <span class="at">na.rm =</span> <span class="cn">TRUE</span>) <span class="sc">/</span> <span class="fl">1e6</span>, <span class="at">.groups =</span> <span class="st">"drop"</span>) <span class="sc">%&gt;%</span></span>
-<span id="cb26-4"><a href="#cb26-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pivot_wider</span>(<span class="at">names_from =</span> TYPE, <span class="at">values_from =</span> total) <span class="sc">%&gt;%</span></span>
-<span id="cb26-5"><a href="#cb26-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
-<span id="cb26-6"><a href="#cb26-6" aria-hidden="true" tabindex="-1"></a>    <span class="at">alpha =</span> OWN <span class="sc">/</span> REP,</span>
-<span id="cb26-7"><a href="#cb26-7" aria-hidden="true" tabindex="-1"></a>    <span class="at">beta  =</span> OHC <span class="sc">/</span> REP,</span>
-<span id="cb26-8"><a href="#cb26-8" aria-hidden="true" tabindex="-1"></a>    <span class="at">gamma =</span> CRD <span class="sc">/</span> REP</span>
-<span id="cb26-9"><a href="#cb26-9" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">%&gt;%</span></span>
-<span id="cb26-10"><a href="#cb26-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(JAHR, alpha, beta, gamma)</span>
-<span id="cb26-11"><a href="#cb26-11" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb26-12"><a href="#cb26-12" aria-hidden="true" tabindex="-1"></a>factors</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb34"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a>factors <span class="ot">&lt;-</span> efstat_all <span class="sc">%&gt;%</span></span>
+<span id="cb34-2"><a href="#cb34-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(JAHR, TYPE) <span class="sc">%&gt;%</span></span>
+<span id="cb34-3"><a href="#cb34-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">total =</span> <span class="fu">sum</span>(FINANZBEITRAG, <span class="at">na.rm =</span> <span class="cn">TRUE</span>) <span class="sc">/</span> <span class="fl">1e6</span>, <span class="at">.groups =</span> <span class="st">"drop"</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb34-4"><a href="#cb34-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pivot_wider</span>(<span class="at">names_from =</span> TYPE, <span class="at">values_from =</span> total) <span class="sc">%&gt;%</span></span>
+<span id="cb34-5"><a href="#cb34-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb34-6"><a href="#cb34-6" aria-hidden="true" tabindex="-1"></a>    <span class="at">alpha =</span> OWN <span class="sc">/</span> REP,</span>
+<span id="cb34-7"><a href="#cb34-7" aria-hidden="true" tabindex="-1"></a>    <span class="at">beta  =</span> OHC <span class="sc">/</span> REP,</span>
+<span id="cb34-8"><a href="#cb34-8" aria-hidden="true" tabindex="-1"></a>    <span class="at">gamma =</span> CRD <span class="sc">/</span> REP</span>
+<span id="cb34-9"><a href="#cb34-9" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">%&gt;%</span></span>
+<span id="cb34-10"><a href="#cb34-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(JAHR, alpha, beta, gamma)</span>
+<span id="cb34-11"><a href="#cb34-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb34-12"><a href="#cb34-12" aria-hidden="true" tabindex="-1"></a>factors</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code># A tibble: 7 × 4
    JAHR alpha    beta  gamma
@@ -1031,15 +1170,15 @@ Erkenntnis
 </div>
 </div>
 </section>
-<section id="mittelwerte-und-standardabweichungen" class="level3">
-<h3 class="anchored" data-anchor-id="mittelwerte-und-standardabweichungen">Mittelwerte und Standardabweichungen</h3>
+<section id="mittelwerte-und-standardabweichungen" class="level2">
+<h2 class="anchored" data-anchor-id="mittelwerte-und-standardabweichungen">Mittelwerte und Standardabweichungen</h2>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb28"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a>factors <span class="sc">%&gt;%</span></span>
-<span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(</span>
-<span id="cb28-3"><a href="#cb28-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">alpha_mean =</span> <span class="fu">mean</span>(alpha), <span class="at">alpha_sd =</span> <span class="fu">sd</span>(alpha),</span>
-<span id="cb28-4"><a href="#cb28-4" aria-hidden="true" tabindex="-1"></a>    <span class="at">beta_mean  =</span> <span class="fu">mean</span>(beta),  <span class="at">beta_sd  =</span> <span class="fu">sd</span>(beta),</span>
-<span id="cb28-5"><a href="#cb28-5" aria-hidden="true" tabindex="-1"></a>    <span class="at">gamma_mean =</span> <span class="fu">mean</span>(gamma), <span class="at">gamma_sd =</span> <span class="fu">sd</span>(gamma)</span>
-<span id="cb28-6"><a href="#cb28-6" aria-hidden="true" tabindex="-1"></a>  )</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb36"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a>factors <span class="sc">%&gt;%</span></span>
+<span id="cb36-2"><a href="#cb36-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(</span>
+<span id="cb36-3"><a href="#cb36-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">alpha_mean =</span> <span class="fu">mean</span>(alpha), <span class="at">alpha_sd =</span> <span class="fu">sd</span>(alpha),</span>
+<span id="cb36-4"><a href="#cb36-4" aria-hidden="true" tabindex="-1"></a>    <span class="at">beta_mean  =</span> <span class="fu">mean</span>(beta),  <span class="at">beta_sd  =</span> <span class="fu">sd</span>(beta),</span>
+<span id="cb36-5"><a href="#cb36-5" aria-hidden="true" tabindex="-1"></a>    <span class="at">gamma_mean =</span> <span class="fu">mean</span>(gamma), <span class="at">gamma_sd =</span> <span class="fu">sd</span>(gamma)</span>
+<span id="cb36-6"><a href="#cb36-6" aria-hidden="true" tabindex="-1"></a>  )</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code># A tibble: 1 × 6
   alpha_mean alpha_sd beta_mean beta_sd gamma_mean gamma_sd
@@ -1053,7 +1192,7 @@ Erkenntnis
 <i class="callout-icon"></i>
 </div>
 <div class="callout-title-container flex-fill">
-Erkenntnis
+<span class="screen-reader-only">Hinweis</span>Erkenntnis
 </div>
 </div>
 <div class="callout-body-container callout-body">
@@ -1061,16 +1200,16 @@ Erkenntnis
 </div>
 </div>
 </section>
-<section id="visualisierung" class="level3">
-<h3 class="anchored" data-anchor-id="visualisierung">Visualisierung</h3>
+<section id="visualisierung" class="level2">
+<h2 class="anchored" data-anchor-id="visualisierung">Visualisierung</h2>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb30"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a>factors <span class="sc">%&gt;%</span></span>
-<span id="cb30-2"><a href="#cb30-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pivot_longer</span>(<span class="at">cols =</span> <span class="fu">c</span>(alpha, beta, gamma), <span class="at">names_to =</span> <span class="st">"factor"</span>, <span class="at">values_to =</span> <span class="st">"value"</span>) <span class="sc">%&gt;%</span></span>
-<span id="cb30-3"><a href="#cb30-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">x =</span> JAHR, <span class="at">y =</span> value, <span class="at">color =</span> factor)) <span class="sc">+</span></span>
-<span id="cb30-4"><a href="#cb30-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_line</span>() <span class="sc">+</span></span>
-<span id="cb30-5"><a href="#cb30-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_point</span>() <span class="sc">+</span></span>
-<span id="cb30-6"><a href="#cb30-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"Jahr"</span>, <span class="at">y =</span> <span class="st">"Faktor"</span>, <span class="at">color =</span> <span class="st">"Faktor"</span>) <span class="sc">+</span></span>
-<span id="cb30-7"><a href="#cb30-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>()</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb38"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb38-1"><a href="#cb38-1" aria-hidden="true" tabindex="-1"></a>factors <span class="sc">%&gt;%</span></span>
+<span id="cb38-2"><a href="#cb38-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pivot_longer</span>(<span class="at">cols =</span> <span class="fu">c</span>(alpha, beta, gamma), <span class="at">names_to =</span> <span class="st">"factor"</span>, <span class="at">values_to =</span> <span class="st">"value"</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb38-3"><a href="#cb38-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">x =</span> JAHR, <span class="at">y =</span> value, <span class="at">color =</span> factor)) <span class="sc">+</span></span>
+<span id="cb38-4"><a href="#cb38-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_line</span>() <span class="sc">+</span></span>
+<span id="cb38-5"><a href="#cb38-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_point</span>() <span class="sc">+</span></span>
+<span id="cb38-6"><a href="#cb38-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"Jahr"</span>, <span class="at">y =</span> <span class="st">"Faktor"</span>, <span class="at">color =</span> <span class="st">"Faktor"</span>) <span class="sc">+</span></span>
+<span id="cb38-7"><a href="#cb38-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>()</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output-display">
 <div id="fig-faktoren" class="quarto-float quarto-figure quarto-figure-center anchored">
 <figure class="quarto-float quarto-float-fig figure">
@@ -1078,12 +1217,296 @@ Erkenntnis
 <img src="EFstat-Analyse_files/figure-html/fig-faktoren-1.png" class="img-fluid figure-img" width="672">
 </div>
 <figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-faktoren-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
-Figure&nbsp;5: Entwicklung der Faktoren α, β, γ über die Jahre. Alpha dominiert die Skala.
+Abbildung&nbsp;5: Entwicklung der Faktoren α, β, γ über die Jahre. Alpha dominiert die Skala.
 </figcaption>
 </figure>
 </div>
 </div>
 </div>
+</section>
+</section>
+<section id="vertiefte-faktorenanalyse" class="level1">
+<h1>Vertiefte Faktorenanalyse</h1>
+<p>Die explorative Analyse hat gezeigt, dass die aggregierten Faktoren α, β und γ über die Jahre schwanken. Insbesondere α (0.31–0.42). Laut Rückmeldung des BFE sind die Faktoren innerhalb eines Jahres fix, haben aber eine innere Struktur (gemäss E-Mail Michael Moser 18.03.26):</p>
+<ul>
+<li>α ist eine Funktion der CH-Klassifizierung und der Hochschule -&gt; α = f(CH-Klassifizierung, Forschungsstätte)</li>
+<li>β ist eine Funktion der Finanzquelle aber aktuell nur für SNF &gt; 0 -&gt; β = f(Finanzquelle)</li>
+<li>γ ist eine Funktion der Finanzquelle mit Verteilung der Intramuros-Beträge vom intramuros.csv -&gt; γ = f(Finanzquelle)</li>
+</ul>
+<p>Die beobachteten Schwankungen der aggregierten Faktoren entstehen also durch Verschiebungen in der Zusammensetzung (welche Forschungsstätten also Geldempfänger, CH-Kategorien, Finanzquellen also Geldgebern). Wir wollen nun diese Zusammensetzungseffekte sichtbar machen.</p>
+<section id="α-zerlegung-nach-ch-oberkategorie-forschungsstätte" class="level2">
+<h2 class="anchored" data-anchor-id="α-zerlegung-nach-ch-oberkategorie-forschungsstätte">α-Zerlegung nach CH-Oberkategorie × Forschungsstätte</h2>
+<p>α ist eine Funktion von CH-Klassifizierung und Forschungsstätte Wir berechnen α auf disaggregierter Ebene, um zu sehen, welche Kombinationen die Schwankungen treiben.</p>
+<section id="α-nach-ch-oberkategorie" class="level3">
+<h3 class="anchored" data-anchor-id="α-nach-ch-oberkategorie">α nach CH-Oberkategorie</h3>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb39"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb39-1"><a href="#cb39-1" aria-hidden="true" tabindex="-1"></a>alpha_ch <span class="ot">&lt;-</span> efstat_all <span class="sc">%&gt;%</span></span>
+<span id="cb39-2"><a href="#cb39-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(TYPE <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">"REP"</span>, <span class="st">"OWN"</span>)) <span class="sc">%&gt;%</span></span>
+<span id="cb39-3"><a href="#cb39-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(JAHR, KLASSE_CH_OBER, TYPE) <span class="sc">%&gt;%</span></span>
+<span id="cb39-4"><a href="#cb39-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">total =</span> <span class="fu">sum</span>(FINANZBEITRAG, <span class="at">na.rm =</span> <span class="cn">TRUE</span>) <span class="sc">/</span> <span class="fl">1e6</span>, <span class="at">.groups =</span> <span class="st">"drop"</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb39-5"><a href="#cb39-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pivot_wider</span>(<span class="at">names_from =</span> TYPE, <span class="at">values_from =</span> total) <span class="sc">%&gt;%</span></span>
+<span id="cb39-6"><a href="#cb39-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">alpha =</span> OWN <span class="sc">/</span> REP)</span>
+<span id="cb39-7"><a href="#cb39-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb39-8"><a href="#cb39-8" aria-hidden="true" tabindex="-1"></a>alpha_ch <span class="sc">%&gt;%</span></span>
+<span id="cb39-9"><a href="#cb39-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(JAHR, KLASSE_CH_OBER, REP, OWN, alpha) <span class="sc">%&gt;%</span></span>
+<span id="cb39-10"><a href="#cb39-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">arrange</span>(KLASSE_CH_OBER, JAHR)</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 28 × 5
+    JAHR KLASSE_CH_OBER         REP   OWN alpha
+   &lt;int&gt; &lt;chr&gt;                &lt;dbl&gt; &lt;dbl&gt; &lt;dbl&gt;
+ 1  2018 Energieeffizienz     131.   36.2 0.276
+ 2  2019 Energieeffizienz     136.   45.2 0.333
+ 3  2020 Energieeffizienz     136.   48.0 0.353
+ 4  2021 Energieeffizienz     116.   54.2 0.466
+ 5  2022 Energieeffizienz      96.5  37.7 0.390
+ 6  2023 Energieeffizienz     109.   49.0 0.448
+ 7  2024 Energieeffizienz     115.   44.9 0.389
+ 8  2018 Erneuerbare Energien 102.   37.6 0.367
+ 9  2019 Erneuerbare Energien 107.   38.4 0.358
+10  2020 Erneuerbare Energien 106.   37.0 0.350
+# ℹ 18 more rows</code></pre>
+</div>
+</div>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb41"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb41-1"><a href="#cb41-1" aria-hidden="true" tabindex="-1"></a>alpha_sub <span class="ot">&lt;-</span> efstat_all <span class="sc">%&gt;%</span></span>
+<span id="cb41-2"><a href="#cb41-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(TYPE <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">"REP"</span>, <span class="st">"OWN"</span>)) <span class="sc">%&gt;%</span></span>
+<span id="cb41-3"><a href="#cb41-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(JAHR, KLASSE_CH_OBER, KLASSE_CH, TYPE) <span class="sc">%&gt;%</span></span>
+<span id="cb41-4"><a href="#cb41-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">total =</span> <span class="fu">sum</span>(FINANZBEITRAG, <span class="at">na.rm =</span> <span class="cn">TRUE</span>), <span class="at">.groups =</span> <span class="st">"drop"</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb41-5"><a href="#cb41-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pivot_wider</span>(<span class="at">names_from =</span> TYPE, <span class="at">values_from =</span> total) <span class="sc">%&gt;%</span></span>
+<span id="cb41-6"><a href="#cb41-6" aria-hidden="true" tabindex="-1"></a>  <span class="co"># Wichtig: Division durch 0 abfangen, falls REP mal 0 ist</span></span>
+<span id="cb41-7"><a href="#cb41-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">alpha =</span> <span class="fu">ifelse</span>(REP <span class="sc">&gt;</span> <span class="dv">0</span>, OWN <span class="sc">/</span> REP, <span class="cn">NA</span>)) <span class="sc">%&gt;%</span></span>
+<span id="cb41-8"><a href="#cb41-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="sc">!</span><span class="fu">is.na</span>(alpha))</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb42"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb42-1"><a href="#cb42-1" aria-hidden="true" tabindex="-1"></a>alpha_ch <span class="sc">%&gt;%</span></span>
+<span id="cb42-2"><a href="#cb42-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">x =</span> JAHR, <span class="at">y =</span> alpha, <span class="at">color =</span> KLASSE_CH_OBER)) <span class="sc">+</span></span>
+<span id="cb42-3"><a href="#cb42-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_line</span>(<span class="at">linewidth =</span> <span class="fl">0.8</span>) <span class="sc">+</span></span>
+<span id="cb42-4"><a href="#cb42-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_point</span>(<span class="at">size =</span> <span class="dv">2</span>) <span class="sc">+</span></span>
+<span id="cb42-5"><a href="#cb42-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"Jahr"</span>, <span class="at">y =</span> <span class="st">"α (OWN / REP)"</span>, <span class="at">color =</span> <span class="st">"CH-Oberklasse"</span>) <span class="sc">+</span></span>
+<span id="cb42-6"><a href="#cb42-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>() <span class="sc">+</span></span>
+<span id="cb42-7"><a href="#cb42-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme</span>(<span class="at">legend.position =</span> <span class="st">"bottom"</span>)</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div id="fig-alpha-ch-klasse" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-alpha-ch-klasse-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="EFstat-Analyse_files/figure-html/fig-alpha-ch-klasse-1.png" class="img-fluid figure-img" width="672">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-alpha-ch-klasse-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Abbildung&nbsp;6: α-Faktor nach CH-Oberkategorie über die Jahre
+</figcaption>
+</figure>
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb43"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb43-1"><a href="#cb43-1" aria-hidden="true" tabindex="-1"></a>alpha_sub <span class="sc">%&gt;%</span></span>
+<span id="cb43-2"><a href="#cb43-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">x =</span> JAHR, <span class="at">y =</span> alpha, <span class="at">color =</span> KLASSE_CH, <span class="at">group =</span> KLASSE_CH)) <span class="sc">+</span></span>
+<span id="cb43-3"><a href="#cb43-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_line</span>(<span class="at">linewidth =</span> <span class="fl">0.6</span>) <span class="sc">+</span></span>
+<span id="cb43-4"><a href="#cb43-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_point</span>(<span class="at">size =</span> <span class="fl">1.5</span>) <span class="sc">+</span></span>
+<span id="cb43-5"><a href="#cb43-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">facet_wrap</span>(<span class="sc">~</span> KLASSE_CH_OBER, <span class="at">scales =</span> <span class="st">"free_y"</span>, <span class="at">ncol =</span> <span class="dv">2</span>) <span class="sc">+</span></span>
+<span id="cb43-6"><a href="#cb43-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"Jahr"</span>, <span class="at">y =</span> <span class="st">"α (OWN / REP)"</span>, <span class="at">color =</span> <span class="st">"Unterkategorie"</span>) <span class="sc">+</span></span>
+<span id="cb43-7"><a href="#cb43-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>() <span class="sc">+</span></span>
+<span id="cb43-8"><a href="#cb43-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme</span>(<span class="at">legend.position =</span> <span class="st">"none"</span>) <span class="co"># Legende weglassen, wenn es zu viele sind</span></span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div id="fig-alpha-sub-facet" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-alpha-sub-facet-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="EFstat-Analyse_files/figure-html/fig-alpha-sub-facet-1.png" class="img-fluid figure-img" width="960">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-alpha-sub-facet-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Abbildung&nbsp;7: α-Faktor der Unterkategorien pro Oberklasse
+</figcaption>
+</figure>
+</div>
+</div>
+</div>
+</section>
+<section id="α-nach-forschungsstätte-top8-empfänger" class="level3">
+<h3 class="anchored" data-anchor-id="α-nach-forschungsstätte-top8-empfänger">α nach Forschungsstätte (Top8-Empfänger)</h3>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb44"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb44-1"><a href="#cb44-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Top-Forschungsstätten nach REP-Volumen</span></span>
+<span id="cb44-2"><a href="#cb44-2" aria-hidden="true" tabindex="-1"></a>top_fs <span class="ot">&lt;-</span> efstat_all <span class="sc">%&gt;%</span></span>
+<span id="cb44-3"><a href="#cb44-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(TYPE <span class="sc">==</span> <span class="st">"REP"</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb44-4"><a href="#cb44-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(FORSCHUNGSSTAETTE) <span class="sc">%&gt;%</span></span>
+<span id="cb44-5"><a href="#cb44-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">total =</span> <span class="fu">sum</span>(FINANZBEITRAG, <span class="at">na.rm =</span> <span class="cn">TRUE</span>)) <span class="sc">%&gt;%</span></span>
+<span id="cb44-6"><a href="#cb44-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">slice_max</span>(total, <span class="at">n =</span> <span class="dv">8</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb44-7"><a href="#cb44-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pull</span>(FORSCHUNGSSTAETTE)</span>
+<span id="cb44-8"><a href="#cb44-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb44-9"><a href="#cb44-9" aria-hidden="true" tabindex="-1"></a>alpha_fs <span class="ot">&lt;-</span> efstat_all <span class="sc">%&gt;%</span></span>
+<span id="cb44-10"><a href="#cb44-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(TYPE <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">"REP"</span>, <span class="st">"OWN"</span>), FORSCHUNGSSTAETTE <span class="sc">%in%</span> top_fs) <span class="sc">%&gt;%</span></span>
+<span id="cb44-11"><a href="#cb44-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(JAHR, FORSCHUNGSSTAETTE, TYPE) <span class="sc">%&gt;%</span></span>
+<span id="cb44-12"><a href="#cb44-12" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">total =</span> <span class="fu">sum</span>(FINANZBEITRAG, <span class="at">na.rm =</span> <span class="cn">TRUE</span>) <span class="sc">/</span> <span class="fl">1e6</span>, <span class="at">.groups =</span> <span class="st">"drop"</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb44-13"><a href="#cb44-13" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pivot_wider</span>(<span class="at">names_from =</span> TYPE, <span class="at">values_from =</span> total) <span class="sc">%&gt;%</span></span>
+<span id="cb44-14"><a href="#cb44-14" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">alpha =</span> OWN <span class="sc">/</span> REP)</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb45"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb45-1"><a href="#cb45-1" aria-hidden="true" tabindex="-1"></a>alpha_fs <span class="sc">%&gt;%</span></span>
+<span id="cb45-2"><a href="#cb45-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">x =</span> JAHR, <span class="at">y =</span> alpha, <span class="at">color =</span> FORSCHUNGSSTAETTE)) <span class="sc">+</span></span>
+<span id="cb45-3"><a href="#cb45-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_line</span>(<span class="at">linewidth =</span> <span class="fl">0.8</span>) <span class="sc">+</span></span>
+<span id="cb45-4"><a href="#cb45-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_point</span>(<span class="at">size =</span> <span class="dv">2</span>) <span class="sc">+</span></span>
+<span id="cb45-5"><a href="#cb45-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"Jahr"</span>, <span class="at">y =</span> <span class="st">"α (OWN / REP)"</span>, <span class="at">color =</span> <span class="st">"Forschungsstätte"</span>) <span class="sc">+</span></span>
+<span id="cb45-6"><a href="#cb45-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>() <span class="sc">+</span></span>
+<span id="cb45-7"><a href="#cb45-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme</span>(<span class="at">legend.position =</span> <span class="st">"bottom"</span>, <span class="at">legend.text =</span> <span class="fu">element_text</span>(<span class="at">size =</span> <span class="dv">7</span>))</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Warning: Removed 14 rows containing missing values or values outside the scale range
+(`geom_line()`).</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Warning: Removed 14 rows containing missing values or values outside the scale range
+(`geom_point()`).</code></pre>
+</div>
+<div class="cell-output-display">
+<div id="fig-alpha-forschungsstaette" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-alpha-forschungsstaette-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="EFstat-Analyse_files/figure-html/fig-alpha-forschungsstaette-1.png" class="img-fluid figure-img" width="672">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-alpha-forschungsstaette-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Abbildung&nbsp;8: α-Faktor nach Forschungsstätte (Top 8) über die Jahre
+</figcaption>
+</figure>
+</div>
+</div>
+</div>
+</section>
+<section id="facettierte-ansicht-α-pro-ch-oberkategorie-forschungsstätte" class="level3">
+<h3 class="anchored" data-anchor-id="facettierte-ansicht-α-pro-ch-oberkategorie-forschungsstätte">Facettierte Ansicht: α pro CH-Oberkategorie × Forschungsstätte</h3>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb48"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb48-1"><a href="#cb48-1" aria-hidden="true" tabindex="-1"></a>efstat_all <span class="sc">%&gt;%</span></span>
+<span id="cb48-2"><a href="#cb48-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(TYPE <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">"REP"</span>, <span class="st">"OWN"</span>), FORSCHUNGSSTAETTE <span class="sc">%in%</span> top_fs) <span class="sc">%&gt;%</span></span>
+<span id="cb48-3"><a href="#cb48-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(JAHR, KLASSE_CH_OBER, FORSCHUNGSSTAETTE, TYPE) <span class="sc">%&gt;%</span></span>
+<span id="cb48-4"><a href="#cb48-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">total =</span> <span class="fu">sum</span>(FINANZBEITRAG, <span class="at">na.rm =</span> <span class="cn">TRUE</span>) <span class="sc">/</span> <span class="fl">1e6</span>, <span class="at">.groups =</span> <span class="st">"drop"</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb48-5"><a href="#cb48-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pivot_wider</span>(<span class="at">names_from =</span> TYPE, <span class="at">values_from =</span> total) <span class="sc">%&gt;%</span></span>
+<span id="cb48-6"><a href="#cb48-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="sc">!</span><span class="fu">is.na</span>(REP), REP <span class="sc">&gt;</span> <span class="dv">0</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb48-7"><a href="#cb48-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">alpha =</span> OWN <span class="sc">/</span> REP) <span class="sc">%&gt;%</span></span>
+<span id="cb48-8"><a href="#cb48-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">x =</span> JAHR, <span class="at">y =</span> alpha, <span class="at">color =</span> FORSCHUNGSSTAETTE)) <span class="sc">+</span></span>
+<span id="cb48-9"><a href="#cb48-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_line</span>(<span class="at">linewidth =</span> <span class="fl">0.6</span>) <span class="sc">+</span></span>
+<span id="cb48-10"><a href="#cb48-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_point</span>(<span class="at">size =</span> <span class="fl">1.5</span>) <span class="sc">+</span></span>
+<span id="cb48-11"><a href="#cb48-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">facet_wrap</span>(<span class="sc">~</span>KLASSE_CH_OBER, <span class="at">scales =</span> <span class="st">"free_y"</span>) <span class="sc">+</span></span>
+<span id="cb48-12"><a href="#cb48-12" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"Jahr"</span>, <span class="at">y =</span> <span class="st">"α (OWN / REP)"</span>, <span class="at">color =</span> <span class="st">"Forschungsstätte"</span>) <span class="sc">+</span></span>
+<span id="cb48-13"><a href="#cb48-13" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>() <span class="sc">+</span></span>
+<span id="cb48-14"><a href="#cb48-14" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme</span>(<span class="at">legend.position =</span> <span class="st">"bottom"</span>, <span class="at">legend.text =</span> <span class="fu">element_text</span>(<span class="at">size =</span> <span class="dv">7</span>))</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Warning: Removed 46 rows containing missing values or values outside the scale range
+(`geom_line()`).</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Warning: Removed 47 rows containing missing values or values outside the scale range
+(`geom_point()`).</code></pre>
+</div>
+<div class="cell-output-display">
+<div id="fig-alpha-facets" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-alpha-facets-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="EFstat-Analyse_files/figure-html/fig-alpha-facets-1.png" class="img-fluid figure-img" width="960">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-alpha-facets-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Abbildung&nbsp;9: α nach CH-Oberkategorie, facettiert – Beitrag der einzelnen Forschungsstätten
+</figcaption>
+</figure>
+</div>
+</div>
+</div>
+</section>
+</section>
+<section id="β-und-γ-nach-finanzquelle" class="level2">
+<h2 class="anchored" data-anchor-id="β-und-γ-nach-finanzquelle">β und γ nach Finanzquelle</h2>
+<p>β ist eine Funktion der Finanzquelle (aktuell nur SNF &gt; 0), γ ergibt sich durch Verteilung der Intramuros-Beträge pro Finanzquelle.</p>
+<section id="β-nach-finanzquelle" class="level3">
+<h3 class="anchored" data-anchor-id="β-nach-finanzquelle">β nach Finanzquelle</h3>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb51"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb51-1"><a href="#cb51-1" aria-hidden="true" tabindex="-1"></a>beta_fq <span class="ot">&lt;-</span> efstat_all <span class="sc">%&gt;%</span></span>
+<span id="cb51-2"><a href="#cb51-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(TYPE <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">"REP"</span>, <span class="st">"OHC"</span>)) <span class="sc">%&gt;%</span></span>
+<span id="cb51-3"><a href="#cb51-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(JAHR, FINANZQUELLE, TYPE) <span class="sc">%&gt;%</span></span>
+<span id="cb51-4"><a href="#cb51-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">total =</span> <span class="fu">sum</span>(FINANZBEITRAG, <span class="at">na.rm =</span> <span class="cn">TRUE</span>) <span class="sc">/</span> <span class="fl">1e6</span>, <span class="at">.groups =</span> <span class="st">"drop"</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb51-5"><a href="#cb51-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pivot_wider</span>(<span class="at">names_from =</span> TYPE, <span class="at">values_from =</span> total) <span class="sc">%&gt;%</span></span>
+<span id="cb51-6"><a href="#cb51-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="sc">!</span><span class="fu">is.na</span>(REP), REP <span class="sc">&gt;</span> <span class="dv">0</span>, <span class="sc">!</span><span class="fu">is.na</span>(OHC)) <span class="sc">%&gt;%</span></span>
+<span id="cb51-7"><a href="#cb51-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">beta =</span> OHC <span class="sc">/</span> REP)</span>
+<span id="cb51-8"><a href="#cb51-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb51-9"><a href="#cb51-9" aria-hidden="true" tabindex="-1"></a><span class="co"># Welche Finanzquellen haben überhaupt OHC &gt; 0?</span></span>
+<span id="cb51-10"><a href="#cb51-10" aria-hidden="true" tabindex="-1"></a>beta_fq <span class="sc">%&gt;%</span></span>
+<span id="cb51-11"><a href="#cb51-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(beta <span class="sc">&gt;</span> <span class="dv">0</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb51-12"><a href="#cb51-12" aria-hidden="true" tabindex="-1"></a>  <span class="fu">count</span>(FINANZQUELLE, <span class="at">sort =</span> <span class="cn">TRUE</span>)</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 1 × 2
+  FINANZQUELLE     n
+  &lt;chr&gt;        &lt;int&gt;
+1 SNF              7</code></pre>
+</div>
+</div>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb53"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb53-1"><a href="#cb53-1" aria-hidden="true" tabindex="-1"></a>beta_fq <span class="sc">%&gt;%</span></span>
+<span id="cb53-2"><a href="#cb53-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(beta <span class="sc">&gt;</span> <span class="dv">0</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb53-3"><a href="#cb53-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">x =</span> JAHR, <span class="at">y =</span> beta, <span class="at">color =</span> FINANZQUELLE)) <span class="sc">+</span></span>
+<span id="cb53-4"><a href="#cb53-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_line</span>(<span class="at">linewidth =</span> <span class="fl">0.8</span>) <span class="sc">+</span></span>
+<span id="cb53-5"><a href="#cb53-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_point</span>(<span class="at">size =</span> <span class="dv">2</span>) <span class="sc">+</span></span>
+<span id="cb53-6"><a href="#cb53-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"Jahr"</span>, <span class="at">y =</span> <span class="st">"β (OHC / REP)"</span>, <span class="at">color =</span> <span class="st">"Finanzquelle"</span>) <span class="sc">+</span></span>
+<span id="cb53-7"><a href="#cb53-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>() <span class="sc">+</span></span>
+<span id="cb53-8"><a href="#cb53-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme</span>(<span class="at">legend.position =</span> <span class="st">"bottom"</span>)</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div id="fig-beta-finanzquelle" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-beta-finanzquelle-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="EFstat-Analyse_files/figure-html/fig-beta-finanzquelle-1.png" class="img-fluid figure-img" width="672">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-beta-finanzquelle-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Abbildung&nbsp;10: β-Faktor nach Finanzquelle (nur Quellen mit OHC &gt; 0)
+</figcaption>
+</figure>
+</div>
+</div>
+</div>
+</section>
+<section id="γ-nach-finanzquelle" class="level3">
+<h3 class="anchored" data-anchor-id="γ-nach-finanzquelle">γ nach Finanzquelle</h3>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb54"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb54-1"><a href="#cb54-1" aria-hidden="true" tabindex="-1"></a>gamma_fq <span class="ot">&lt;-</span> efstat_all <span class="sc">%&gt;%</span></span>
+<span id="cb54-2"><a href="#cb54-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(TYPE <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">"REP"</span>, <span class="st">"CRD"</span>)) <span class="sc">%&gt;%</span></span>
+<span id="cb54-3"><a href="#cb54-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(JAHR, FINANZQUELLE, TYPE) <span class="sc">%&gt;%</span></span>
+<span id="cb54-4"><a href="#cb54-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">total =</span> <span class="fu">sum</span>(FINANZBEITRAG, <span class="at">na.rm =</span> <span class="cn">TRUE</span>) <span class="sc">/</span> <span class="fl">1e6</span>, <span class="at">.groups =</span> <span class="st">"drop"</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb54-5"><a href="#cb54-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">pivot_wider</span>(<span class="at">names_from =</span> TYPE, <span class="at">values_from =</span> total) <span class="sc">%&gt;%</span></span>
+<span id="cb54-6"><a href="#cb54-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="sc">!</span><span class="fu">is.na</span>(REP), REP <span class="sc">&gt;</span> <span class="dv">0</span>, <span class="sc">!</span><span class="fu">is.na</span>(CRD)) <span class="sc">%&gt;%</span></span>
+<span id="cb54-7"><a href="#cb54-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">gamma =</span> CRD <span class="sc">/</span> REP)</span>
+<span id="cb54-8"><a href="#cb54-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb54-9"><a href="#cb54-9" aria-hidden="true" tabindex="-1"></a><span class="co"># Quellen mit γ &gt; 0</span></span>
+<span id="cb54-10"><a href="#cb54-10" aria-hidden="true" tabindex="-1"></a>gamma_fq <span class="sc">%&gt;%</span></span>
+<span id="cb54-11"><a href="#cb54-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(gamma <span class="sc">&gt;</span> <span class="dv">0</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb54-12"><a href="#cb54-12" aria-hidden="true" tabindex="-1"></a>  <span class="fu">count</span>(FINANZQUELLE, <span class="at">sort =</span> <span class="cn">TRUE</span>)</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 6 × 2
+  FINANZQUELLE     n
+  &lt;chr&gt;        &lt;int&gt;
+1 Andere Bund      7
+2 BFE              7
+3 ENSI             7
+4 INNOSUISSE       7
+5 SBFI             7
+6 SNF              7</code></pre>
+</div>
+</div>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb56"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb56-1"><a href="#cb56-1" aria-hidden="true" tabindex="-1"></a>gamma_fq <span class="sc">%&gt;%</span></span>
+<span id="cb56-2"><a href="#cb56-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(gamma <span class="sc">&gt;</span> <span class="dv">0</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb56-3"><a href="#cb56-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">x =</span> JAHR, <span class="at">y =</span> gamma, <span class="at">color =</span> FINANZQUELLE)) <span class="sc">+</span></span>
+<span id="cb56-4"><a href="#cb56-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_line</span>(<span class="at">linewidth =</span> <span class="fl">0.8</span>) <span class="sc">+</span></span>
+<span id="cb56-5"><a href="#cb56-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_point</span>(<span class="at">size =</span> <span class="dv">2</span>) <span class="sc">+</span></span>
+<span id="cb56-6"><a href="#cb56-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"Jahr"</span>, <span class="at">y =</span> <span class="st">"γ (CRD / REP)"</span>, <span class="at">color =</span> <span class="st">"Finanzquelle"</span>) <span class="sc">+</span></span>
+<span id="cb56-7"><a href="#cb56-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>() <span class="sc">+</span></span>
+<span id="cb56-8"><a href="#cb56-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme</span>(<span class="at">legend.position =</span> <span class="st">"bottom"</span>, <span class="at">legend.text =</span> <span class="fu">element_text</span>(<span class="at">size =</span> <span class="dv">8</span>))</span></code></pre></div><button title="In die Zwischenablage kopieren" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div id="fig-gamma-finanzquelle" class="quarto-float quarto-figure quarto-figure-center anchored">
+<figure class="quarto-float quarto-float-fig figure">
+<div aria-describedby="fig-gamma-finanzquelle-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+<img src="EFstat-Analyse_files/figure-html/fig-gamma-finanzquelle-1.png" class="img-fluid figure-img" width="672">
+</div>
+<figcaption class="quarto-float-caption-bottom quarto-float-caption quarto-float-fig" id="fig-gamma-finanzquelle-caption-0ceaefa1-69ba-4598-a22c-09a6ac19f8ca">
+Abbildung&nbsp;11: γ-Faktor nach Finanzquelle (nur Quellen mit CRD &gt; 0)
+</figcaption>
+</figure>
+</div>
+</div>
+</div>
+</section>
 </section>
 </section>
 
@@ -1114,12 +1537,12 @@ Figure&nbsp;5: Entwicklung der Faktoren α, β, γ über die Jahre. Alpha domini
       // flash "checked"
       button.classList.add('code-copy-button-checked');
       var currentTitle = button.getAttribute("title");
-      button.setAttribute("title", "Copied!");
+      button.setAttribute("title", "Kopiert");
       let tooltip;
       if (window.bootstrap) {
         button.setAttribute("data-bs-toggle", "tooltip");
         button.setAttribute("data-bs-placement", "left");
-        button.setAttribute("data-bs-title", "Copied!");
+        button.setAttribute("data-bs-title", "Kopiert");
         tooltip = new bootstrap.Tooltip(button, 
           { trigger: "manual", 
             customClass: "code-copy-button-tooltip",
@@ -1140,13 +1563,14 @@ Figure&nbsp;5: Entwicklung der Faktoren α, β, γ über die Jahre. Alpha domini
       e.clearSelection();
     }
     const getTextToCopy = function(trigger) {
-        const codeEl = trigger.previousElementSibling.cloneNode(true);
-        for (const childEl of codeEl.children) {
-          if (isCodeAnnotation(childEl)) {
-            childEl.remove();
-          }
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
         }
-        return codeEl.innerText;
+      }
+      return codeEl.innerText;
     }
     const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
       text: getTextToCopy

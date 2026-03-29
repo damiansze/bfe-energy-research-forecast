@@ -1,8 +1,14 @@
 ---
 title: "Explorative Datenanalyse Energieforschungsstatistik"
+lang: de
+format:
+  html:
+    toc: true
+    toc-location: right
+    toc-title: "Inhalt"
 ---
 
-## Einleitung
+# Einleitung
 
 Die Daten stammen aus den jährlichen `.rda`-Dateien (2018–2023) und enthalten projektbasierte Finanzierungsinformationen mit vier Komponenten:
 
@@ -11,7 +17,7 @@ Die Daten stammen aus den jährlichen `.rda`-Dateien (2018–2023) und enthalten
 -   **OHC** – Overhead (Faktor β)
 -   **CRD** – Koordinationskosten (Faktor γ)
 
-## Setup
+# Setup
 
 ```{r}
 #| label: setup
@@ -19,7 +25,7 @@ library(tidyverse)
 library(ggplot2)
 ```
 
-## Daten einlesen
+# Daten einlesen/bereinigen/bearbeiten
 
 Jede `.rda`-Datei wird in eine separate Umgebung geladen, um Konflikte mit globalen Variablen zu vermeiden. `new.env()` stellt sicher, dass `load()` nicht direkt in den Global Environment schreibt.
 
@@ -36,7 +42,7 @@ efstat_list <- map(years, function(y) {
 names(efstat_list) <- paste0("y", years)
 ```
 
-### Erste Strukturübersicht
+## Erste Strukturübersicht
 
 ```{r}
 #| label: struktur-uebersicht
@@ -65,7 +71,7 @@ efstat_all <- bind_rows(efstat_list) %>%
   mutate(JAHR = as.integer(JAHR))
 ```
 
-## TYPE-Struktur vor Harmonisierung
+## TYPE-Struktur
 
 Es kommen verschiedene Type Begriffe vor. Prüfung, ob `"original value"` (2018–2021) wirklich dasselbe ist wie `"REP"` (2022–2024) – d.h. ob die Harmonisierung gerechtfertigt ist.
 
@@ -79,7 +85,7 @@ efstat_all %>%
 ```
 
 ::: callout-note
-## Erkenntnis
+### Erkenntnis
 
 Es gibt nie eine Kombination von alten (`"original value"`) und neuen (`"REP"`) Bezeichnungen im selben Projekt. Die alten und neuen Formate kommen sauber getrennt vor.
 :::
@@ -114,6 +120,7 @@ efstat_all %>%
   filter(FINANZQUELLE == "ENSI-Privat") %>%
   count(TYPE)
 ```
+
 ```{r}
 #| label: nicht-ensi-ohne-rep
 projekte_ohne_rep %>%
@@ -121,6 +128,7 @@ projekte_ohne_rep %>%
   count(FORSCHUNGSSTAETTE, FINANZQUELLE, JAHR, TYPE) %>%
   print(n = Inf)
 ```
+
 ```{r}
 #| label: beispiele-ohne-rep
 projekte_ohne_rep %>%
@@ -130,13 +138,14 @@ projekte_ohne_rep %>%
   ungroup() %>%
   select(VERTRAG_NUMMER, JAHR, FORSCHUNGSSTAETTE, FINANZQUELLE, TYPE, FINANZBEITRAG, VERTRAG_TITEL)
 ```
+
 ::: callout-note
-## Erkenntnis
+### Erkenntnis
 
 Es gibt eine kleine Anzahl Projekte ohne REP-Zeile. Wahrscheinlich reine Koordinationsprojekte oder Fälle mit fehlendem Finanzbeitrag.
 :::
 
-## TYPE harmonisieren
+### TYPE harmonisieren
 
 Die Jahre 2018–2021 verwenden andere Bezeichnungen als 2022–2024. Das Mapping basiert auf der EDA-Prüfung oben.
 
@@ -195,11 +204,11 @@ for (col in cols) {
 }
 ```
 
-## Visualisierungen – Finanzbeitrag Gesamt
+# Analyse Finanzbeitrag
 
 Finanzbeitrag = REP + OWN + OHC + CRD
 
-### Gesamtentwicklung
+## Gesamtentwicklung
 
 ```{r}
 #| label: fig-total
@@ -213,7 +222,7 @@ efstat_all %>%
   theme_minimal()
 ```
 
-### Nach CH-Oberkategorie (absolut)
+## Nach CH-Oberkategorie (absolut)
 
 ```{r}
 #| label: fig-ch-klasse-absolut
@@ -227,7 +236,7 @@ efstat_all %>%
   theme_minimal()
 ```
 
-### Nach CH-Oberkategorie (prozentual)
+## Nach CH-Oberkategorie (prozentual)
 
 Normalisierung erlaubt den Vergleich der relativen Anteile unabhängig vom Gesamtvolumen und zeigt strukturelle Verschiebungen.
 
@@ -245,7 +254,7 @@ efstat_all %>%
   theme_minimal()
 ```
 
-### Zeitreihe pro Kategorie
+## Zeitreihe pro Kategorie
 
 ```{r}
 #| label: fig-zeitreihe-klasse
@@ -260,9 +269,9 @@ efstat_all %>%
   theme_minimal()
 ```
 
-## REP-Analyse (Zielvariable)
+# REP-Analyse (Zielvariable)
 
-REP = gemeldete Projektwerte direkt aus den Projektdatenbanken. Laut Projektbeschrieb macht REP ca. 70.7% des Totals aus und ist die Zielvariable des Prognosemodells. 
+REP = gemeldete Projektwerte direkt aus den Projektdatenbanken. Laut Projektbeschrieb macht REP ca. 70.7% des Totals aus und ist die Zielvariable des Prognosemodells.
 
 OWN, OHC und CRD werden danach mit Faktoren α, β, γ berechnet:
 
@@ -272,7 +281,7 @@ OHC = β × REP
 
 CRD = γ × REP
 
-### REP pro Jahr
+## REP pro Jahr
 
 ```{r}
 #| label: rep-uebersicht
@@ -292,7 +301,7 @@ efstat_all %>%
 REP liegt zwischen 261–313 Mio. CHF pro Jahr. 2021/2022 gibt es einen Einbruch, 2023 erholt sich wieder. NAs sind vorhanden.
 :::
 
-### Zusammensetzung TOTAL
+## Zusammensetzung TOTAL
 
 ```{r}
 #| label: total-zusammensetzung
@@ -312,7 +321,7 @@ efstat_all %>%
 Der REP-Anteil schwankt zwischen 69–74%. Der Wert von 70.7% aus den Slides ist ein Durchschnitt und kein fixer Faktor – dies muss im Prognosemodell berücksichtigt werden.
 :::
 
-## Faktoren α, β, γ
+# Erste Faktorenanalyse α, β, γ
 
 -   **α = OWN / REP** (Eigenleistung relativ zu REP)
 -   **β = OHC / REP** (Overhead relativ zu REP)
@@ -320,7 +329,7 @@ Der REP-Anteil schwankt zwischen 69–74%. Der Wert von 70.7% aus den Slides ist
 
 Das Modell verwendet Vorjahresfaktoren – je stabiler die Faktoren, desto zuverlässiger funktioniert dieser Ansatz.
 
-### Faktoren pro Jahr
+## Faktoren pro Jahr
 
 ```{r}
 #| label: faktoren-tabelle
@@ -338,7 +347,7 @@ factors <- efstat_all %>%
 factors
 ```
 
-### Mittelwerte und Standardabweichungen
+## Mittelwerte und Standardabweichungen
 
 ```{r}
 #| label: faktoren-statistik
@@ -356,7 +365,7 @@ factors %>%
 **Alpha** schwankt am stärksten (0.31–0.42) und ist die grösste Unsicherheitsquelle im Modell – OWN ist schwer vorherzusagen. **Beta** (0.008–0.011) und **Gamma** (0.029–0.033) sind deutlich stabiler und können gut als Vorjahresfaktoren verwendet werden.
 :::
 
-### Visualisierung
+## Visualisierung
 
 ```{r}
 #| label: fig-faktoren
@@ -368,4 +377,197 @@ factors %>%
   geom_point() +
   labs(x = "Jahr", y = "Faktor", color = "Faktor") +
   theme_minimal()
+```
+
+# Vertiefte Faktorenanalyse
+
+Die explorative Analyse hat gezeigt, dass die aggregierten Faktoren α, β und γ über die Jahre schwanken. Insbesondere α (0.31–0.42). Laut Rückmeldung des BFE sind die Faktoren innerhalb eines Jahres fix, haben aber eine innere Struktur (gemäss E-Mail Michael Moser 18.03.26):
+
+-   α ist eine Funktion der CH-Klassifizierung und der Hochschule -\> α = f(CH-Klassifizierung, Forschungsstätte)
+-   β ist eine Funktion der Finanzquelle aber aktuell nur für SNF \> 0 -\> β = f(Finanzquelle)
+-   γ ist eine Funktion der Finanzquelle mit Verteilung der Intramuros-Beträge vom intramuros.csv -\> γ = f(Finanzquelle)
+
+Die beobachteten Schwankungen der aggregierten Faktoren entstehen also durch Verschiebungen in der Zusammensetzung (welche Forschungsstätten also Geldempfänger, CH-Kategorien, Finanzquellen also Geldgebern). Wir wollen nun diese Zusammensetzungseffekte sichtbar machen.
+
+## α-Zerlegung nach CH-Oberkategorie × Forschungsstätte
+
+α ist eine Funktion von CH-Klassifizierung und Forschungsstätte Wir berechnen α auf disaggregierter Ebene, um zu sehen, welche Kombinationen die Schwankungen treiben.
+
+### α nach CH-Oberkategorie
+
+```{r}
+#| label: alpha-ch-klasse
+alpha_ch <- efstat_all %>%
+  filter(TYPE %in% c("REP", "OWN")) %>%
+  group_by(JAHR, KLASSE_CH_OBER, TYPE) %>%
+  summarise(total = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, .groups = "drop") %>%
+  pivot_wider(names_from = TYPE, values_from = total) %>%
+  mutate(alpha = OWN / REP)
+
+alpha_ch %>%
+  select(JAHR, KLASSE_CH_OBER, REP, OWN, alpha) %>%
+  arrange(KLASSE_CH_OBER, JAHR)
+```
+
+```{r}
+#| label: alpha-ch-sub-prep
+alpha_sub <- efstat_all %>%
+  filter(TYPE %in% c("REP", "OWN")) %>%
+  group_by(JAHR, KLASSE_CH_OBER, KLASSE_CH, TYPE) %>%
+  summarise(total = sum(FINANZBEITRAG, na.rm = TRUE), .groups = "drop") %>%
+  pivot_wider(names_from = TYPE, values_from = total) %>%
+  # Wichtig: Division durch 0 abfangen, falls REP mal 0 ist
+  mutate(alpha = ifelse(REP > 0, OWN / REP, NA)) %>%
+  filter(!is.na(alpha))
+```
+
+```{r}
+#| label: fig-alpha-ch-klasse
+#| fig-cap: "α-Faktor nach CH-Oberkategorie über die Jahre"
+alpha_ch %>%
+  ggplot(aes(x = JAHR, y = alpha, color = KLASSE_CH_OBER)) +
+  geom_line(linewidth = 0.8) +
+  geom_point(size = 2) +
+  labs(x = "Jahr", y = "α (OWN / REP)", color = "CH-Oberklasse") +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+```{r}
+#| label: fig-alpha-sub-facet
+#| fig-cap: "α-Faktor der Unterkategorien pro Oberklasse"
+#| fig-width: 10
+#| fig-height: 12
+alpha_sub %>%
+  ggplot(aes(x = JAHR, y = alpha, color = KLASSE_CH, group = KLASSE_CH)) +
+  geom_line(linewidth = 0.6) +
+  geom_point(size = 1.5) +
+  facet_wrap(~ KLASSE_CH_OBER, scales = "free_y", ncol = 2) +
+  labs(x = "Jahr", y = "α (OWN / REP)", color = "Unterkategorie") +
+  theme_minimal() +
+  theme(legend.position = "none") # Legende weglassen, wenn es zu viele sind
+```
+
+### α nach Forschungsstätte (Top8-Empfänger)
+
+```{r}
+#| label: alpha-forschungsstaette
+# Top-Forschungsstätten nach REP-Volumen
+top_fs <- efstat_all %>%
+  filter(TYPE == "REP") %>%
+  group_by(FORSCHUNGSSTAETTE) %>%
+  summarise(total = sum(FINANZBEITRAG, na.rm = TRUE)) %>%
+  slice_max(total, n = 8) %>%
+  pull(FORSCHUNGSSTAETTE)
+
+alpha_fs <- efstat_all %>%
+  filter(TYPE %in% c("REP", "OWN"), FORSCHUNGSSTAETTE %in% top_fs) %>%
+  group_by(JAHR, FORSCHUNGSSTAETTE, TYPE) %>%
+  summarise(total = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, .groups = "drop") %>%
+  pivot_wider(names_from = TYPE, values_from = total) %>%
+  mutate(alpha = OWN / REP)
+```
+
+```{r}
+#| label: fig-alpha-forschungsstaette
+#| fig-cap: "α-Faktor nach Forschungsstätte (Top 8) über die Jahre"
+#| fig-height: 6
+alpha_fs %>%
+  ggplot(aes(x = JAHR, y = alpha, color = FORSCHUNGSSTAETTE)) +
+  geom_line(linewidth = 0.8) +
+  geom_point(size = 2) +
+  labs(x = "Jahr", y = "α (OWN / REP)", color = "Forschungsstätte") +
+  theme_minimal() +
+  theme(legend.position = "bottom", legend.text = element_text(size = 7))
+```
+
+### Facettierte Ansicht: α pro CH-Oberkategorie × Forschungsstätte
+
+```{r}
+#| label: fig-alpha-facets
+#| fig-cap: "α nach CH-Oberkategorie, facettiert – Beitrag der einzelnen Forschungsstätten"
+#| fig-height: 8
+#| fig-width: 10
+
+efstat_all %>%
+  filter(TYPE %in% c("REP", "OWN"), FORSCHUNGSSTAETTE %in% top_fs) %>%
+  group_by(JAHR, KLASSE_CH_OBER, FORSCHUNGSSTAETTE, TYPE) %>%
+  summarise(total = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, .groups = "drop") %>%
+  pivot_wider(names_from = TYPE, values_from = total) %>%
+  filter(!is.na(REP), REP > 0) %>%
+  mutate(alpha = OWN / REP) %>%
+  ggplot(aes(x = JAHR, y = alpha, color = FORSCHUNGSSTAETTE)) +
+  geom_line(linewidth = 0.6) +
+  geom_point(size = 1.5) +
+  facet_wrap(~KLASSE_CH_OBER, scales = "free_y") +
+  labs(x = "Jahr", y = "α (OWN / REP)", color = "Forschungsstätte") +
+  theme_minimal() +
+  theme(legend.position = "bottom", legend.text = element_text(size = 7))
+```
+
+## β und γ nach Finanzquelle
+
+β ist eine Funktion der Finanzquelle (aktuell nur SNF \> 0), γ ergibt sich durch Verteilung der Intramuros-Beträge pro Finanzquelle.
+
+### β nach Finanzquelle
+
+```{r}
+#| label: beta-finanzquelle
+beta_fq <- efstat_all %>%
+  filter(TYPE %in% c("REP", "OHC")) %>%
+  group_by(JAHR, FINANZQUELLE, TYPE) %>%
+  summarise(total = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, .groups = "drop") %>%
+  pivot_wider(names_from = TYPE, values_from = total) %>%
+  filter(!is.na(REP), REP > 0, !is.na(OHC)) %>%
+  mutate(beta = OHC / REP)
+
+# Welche Finanzquellen haben überhaupt OHC > 0?
+beta_fq %>%
+  filter(beta > 0) %>%
+  count(FINANZQUELLE, sort = TRUE)
+```
+
+```{r}
+#| label: fig-beta-finanzquelle
+#| fig-cap: "β-Faktor nach Finanzquelle (nur Quellen mit OHC > 0)"
+beta_fq %>%
+  filter(beta > 0) %>%
+  ggplot(aes(x = JAHR, y = beta, color = FINANZQUELLE)) +
+  geom_line(linewidth = 0.8) +
+  geom_point(size = 2) +
+  labs(x = "Jahr", y = "β (OHC / REP)", color = "Finanzquelle") +
+  theme_minimal() +
+  theme(legend.position = "bottom")
+```
+
+### γ nach Finanzquelle
+
+```{r}
+#| label: gamma-finanzquelle
+gamma_fq <- efstat_all %>%
+  filter(TYPE %in% c("REP", "CRD")) %>%
+  group_by(JAHR, FINANZQUELLE, TYPE) %>%
+  summarise(total = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, .groups = "drop") %>%
+  pivot_wider(names_from = TYPE, values_from = total) %>%
+  filter(!is.na(REP), REP > 0, !is.na(CRD)) %>%
+  mutate(gamma = CRD / REP)
+
+# Quellen mit γ > 0
+gamma_fq %>%
+  filter(gamma > 0) %>%
+  count(FINANZQUELLE, sort = TRUE)
+```
+
+```{r}
+#| label: fig-gamma-finanzquelle
+#| fig-cap: "γ-Faktor nach Finanzquelle (nur Quellen mit CRD > 0)"
+#| fig-height: 6
+gamma_fq %>%
+  filter(gamma > 0) %>%
+  ggplot(aes(x = JAHR, y = gamma, color = FINANZQUELLE)) +
+  geom_line(linewidth = 0.8) +
+  geom_point(size = 2) +
+  labs(x = "Jahr", y = "γ (CRD / REP)", color = "Finanzquelle") +
+  theme_minimal() +
+  theme(legend.position = "bottom", legend.text = element_text(size = 8))
 ```
