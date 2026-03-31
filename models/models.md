@@ -1,0 +1,32 @@
+# Modell-Erkenntnisse
+
+Erstes Ziel ist es, REP-Beiträge pro Oberkategorie für das Folgejahr zu schätzen. Als Baseline gilt die naive Schätzung "Vorjahreswert = Prognose" (hier: 2023 = 2024). Ein Modell gilt als Fortschritt, wenn es diese Baseline schlägt.
+
+Modelliert wird **REP** (~70% des Totals) pro Oberkategorie und Jahr. OWN, OHC und CRD werden vorerst ausgeklammert.
+
+---
+
+## Experiment 1: Lineare Regression
+
+**File:** `model_linreg.qmd`
+
+| Modell | Methode | MAE 2024 | RMSE 2024 |
+|---|---|---|---|
+| **Naiv (Baseline)** | Vorhersage = Wert 2023 | **5.10 Mio.** | **7.04 Mio.** |
+| LinReg | OLS `REP ~ JAHR` auf 2018–2023 | 5.76 Mio. | 9.68 Mio. |
+| LinReg+Bruch | OLS + Niveau-Dummy ab 2022 | 5.24 Mio. | 8.51 Mio. |
+
+**Fazit: gescheitert.** Beide Varianten schlagen die Naiv-Baseline nicht. Die Anomalien 2021/2022 drücken die OLS-Trendlinie systematisch nach unten, was bei Energieeffizienz zu einer Unterschätzung von -16.6% führt. LinReg+Bruch verbessert dies leicht (-14.5%), reicht aber nicht. Mit nur 6 Trainingspunkten pro Kategorie sind die Prognoseintervalle zudem sehr breit (Beispiel Energieeffizienz: 57 bis 135 Mio. CHF).
+
+---
+
+## Experiment 2: [Platzhalter]
+
+_Noch nicht durchgeführt._
+
+---
+
+## Offene Fragen & nächste Schritte
+
+- Hochrechnung auf TOTAL via Faktoren α, β, γ (Faktorwerte aus EDA bekannt, β und γ stabil)
+- Gleiche Ergebnisse bei Modellierung auf Unterklassen?
