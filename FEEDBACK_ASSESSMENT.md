@@ -11,6 +11,7 @@
 
 ## DATA SCIENCE ZIELFÜHREND ANWENDEN
 - Stephan: Setzt euer Repository so auf, dass es hieb- und stichfest ist, die Wahrheit über das Projekt beinhaltet, und Infos schnell auffindbar sind, z.B. auch für Moritz, der im Assessment 2 an meiner Stelle anwesend sein wird.
+- Stephan: startet mit der Modellierung einfach und steigert nach und nach die Komplexität. Zudem empfiehlt es sich, dass ihr frühzeitig über eine Baseline und die Validation mit dem Kunden sprecht.
 - Barbara: Das Projekt wird wohl im nächsten Semester weitergeführt von einem FHNW DS Studierendenteam. Helft dem nachfolgenden Team, sich gut im Projekt zurechtzufinden. Worüber wärt ihr froh gewesen bei Projektstart? 
 *Zum Beispiel*:
 - [ ] README.md mit sinnvollem Inhalt, wie das Produkt genutzt werden kann
