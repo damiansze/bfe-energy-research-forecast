@@ -1,0 +1,300 @@
+---
+title: "Baseline-Modell: Lineare Regression REP nach Oberkategorie"
+lang: de
+format:
+  html:
+    toc: true
+    toc-location: right
+    toc-title: "Inhalt"
+    embed-resources: true
+---
+
+# Kontext & Designentscheide
+
+**Ziel:** REP-Beiträge 2024 pro Oberkategorie vorhersagen und gegen die echten 2024-Werte validieren.
+
+**Warum nur REP?** REP macht ~70% des Totals aus. Die drei Komponenten OWN (α), OHC (β) und CRD (γ) sind institutions- und finanzquellenabhängig und werden vorerst ignoriert.
+
+**Warum 4 Oberkategorien?** Die 28 CH-Klassen (bzw. die 116 IEA-Klassen) werden vorerst einfachheitshalber auf ihre erste Ziffer aggregiert modelliert (1=Energieeffizienz, 2=Erneuerbare Energien, 3=Kernenergie, 4=Querschnittsthemen).
+
+**Bekannte Anomalien in den Trainingsdaten:**
+
+- 2021: Einmaliger Rückgang durch Auslaufen der SCCER-Programme
+- 2022: Weiterer Rückgang durch tiefere durchschnittliche Beiträge pro Projekt, kein einzelner Auslöser (Details in `../eda/Finanzbeitrag_Einbruchanalyse.qmd`)
+
+Beide Anomalien verzerren die Trendlinie nach unten, was zu systematischen Unterschätzungen führen kann.
+
+**Modelle:**
+
+| Modell | Methode |
+|---|---|
+| Naiv | Vorhersage 2024 = Wert 2023 |
+| LinReg | OLS `REP ~ JAHR`, trainiert auf 2018–2023 |
+| LinReg+Bruch | OLS mit Niveau-Dummy ab 2022 (`REP ~ JAHR + post_2021`) |
+
+# Setup
+
+```{r}
+#| label: setup
+#| message: false
+library(tidyverse)
+library(knitr)
+```
+
+# Daten einlesen & aufbereiten
+
+```{r}
+#| label: daten-einlesen
+years <- 2018:2024
+
+efstat_all <- map(years, function(y) {
+  env <- new.env()
+  load(paste0("../data/", y, "-EFstat-Daten.rda"), envir = env)
+  get(ls(env)[1], envir = env)
+}) %>%
+  bind_rows() %>%
+  mutate(
+    JAHR = as.integer(JAHR),
+    # 2018–2021 nutzen andere TYPE-Bezeichnungen → harmonisieren
+    TYPE = case_when(
+      TYPE == "original value"                    ~ "REP",
+      TYPE == "own contribution, calculated"      ~ "OWN",
+      TYPE == "overhead compensation, calculated" ~ "OHC",
+      TYPE == "research coordination, calculated" ~ "CRD",
+      TRUE ~ TYPE
+    ),
+    # Oberkategorie aus erster Ziffer der CH-Klasse ableiten
+    KLASSE_CH_OBER = case_when(
+      str_starts(KLASSE_CH, "1") ~ "Energieeffizienz",
+      str_starts(KLASSE_CH, "2") ~ "Erneuerbare Energien",
+      str_starts(KLASSE_CH, "3") ~ "Kernenergie",
+      str_starts(KLASSE_CH, "4") ~ "Querschnittsthemen",
+      TRUE ~ NA_character_
+    )
+  )
+```
+
+# REP aggregieren
+
+```{r}
+#| label: rep-aggregieren
+rep_agg <- efstat_all %>%
+  filter(TYPE == "REP", !is.na(KLASSE_CH_OBER)) %>%
+  group_by(JAHR, KLASSE_CH_OBER) %>%
+  summarise(REP_mio = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, .groups = "drop")
+
+train <- rep_agg %>% filter(JAHR <= 2023)
+test  <- rep_agg %>% filter(JAHR == 2024)
+```
+
+# Modell 0: Naiv
+
+Der Wert von 2023 wird direkt als Prognose für 2024 übernommen. Dieses Modell dient als Referenz, das jedes weitere Modell schlagen sollte.
+
+```{r}
+#| label: naiv
+naiv <- train %>%
+  filter(JAHR == 2023) %>%
+  select(KLASSE_CH_OBER, pred_naiv = REP_mio)
+```
+
+# Modell 1: Lineare Regression (2018–2023)
+
+OLS-Modell `REP ~ JAHR` pro Kategorie. Bei nur 6 Datenpunkten pro Kategorie bleibt das Modell einfach. Die Prognoseintervalle (PI) sind entsprechend breit.
+
+```{r}
+#| label: linreg
+linreg_preds <- train %>%
+  group_by(KLASSE_CH_OBER) %>%
+  group_modify(~{
+    model <- lm(REP_mio ~ JAHR, data = .x)
+    pi    <- predict(model, newdata = data.frame(JAHR = 2024),
+                     interval = "prediction") %>% as.data.frame()
+    tibble(
+      pred_linreg = pi$fit,
+      pi_lower    = pi$lwr,
+      pi_upper    = pi$upr,
+      slope       = coef(model)[["JAHR"]]  # jährliche Trendveränderung [Mio. CHF]
+    )
+  }) %>%
+  ungroup()
+
+linreg_preds %>%
+  select(KLASSE_CH_OBER, slope, pred_linreg, pi_lower, pi_upper) %>%
+  mutate(across(where(is.numeric), ~round(.x, 2))) %>%
+  rename(
+    Kategorie           = KLASSE_CH_OBER,
+    `Trend [Mio./Jahr]` = slope,
+    `Prognose 2024`     = pred_linreg,
+    `PI untere Grenze`  = pi_lower,
+    `PI obere Grenze`   = pi_upper
+  ) %>%
+  kable()
+```
+
+Energieeffizienz und Erneuerbare Energien zeigen einen negativen Trend, der durch die Anomalien 2021/2022 nach unten gezogen wird. Kernenergie und Querschnittsthemen verlaufen positiv oder stabil.
+
+```{r}
+#| label: fig-zeitreihe
+#| fig-cap: "REP-Beiträge pro Oberkategorie 2018–2024. Gepunktete Linien zeigen die OLS-Trendgeraden, auf 2018–2023 gefittet und bis 2024 extrapoliert."
+rep_agg %>%
+  ggplot(aes(x = JAHR, y = REP_mio, color = KLASSE_CH_OBER)) +
+  geom_smooth(
+    data      = train,
+    method    = "lm", se = FALSE,
+    fullrange = TRUE,
+    linetype  = "dotted", linewidth = 0.6
+  ) +
+  geom_line(linewidth = 0.8) +
+  geom_point(size = 2) +
+  geom_vline(xintercept = 2023.5, linetype = "dashed", color = "grey50") +
+  scale_x_continuous(breaks = 2018:2024, limits = c(2018, 2024)) +
+  labs(x = "Jahr", y = "REP [Mio. CHF]", color = "Oberkategorie") +
+  theme_minimal()
+```
+
+**Vergleich mit Naiv:**
+
+```{r}
+#| label: eval-linreg
+cmp_linreg <- test %>%
+  rename(actual = REP_mio) %>%
+  left_join(naiv, by = "KLASSE_CH_OBER") %>%
+  left_join(select(linreg_preds, KLASSE_CH_OBER, pred_linreg), by = "KLASSE_CH_OBER") %>%
+  mutate(
+    err_naiv   = pred_naiv   - actual,
+    err_linreg = pred_linreg - actual,
+    pct_naiv   = err_naiv   / actual * 100,
+    pct_linreg = err_linreg / actual * 100
+  )
+
+cmp_linreg %>%
+  select(KLASSE_CH_OBER, actual, pred_naiv, pred_linreg, pct_naiv, pct_linreg) %>%
+  mutate(across(where(is.numeric), ~round(.x, 2))) %>%
+  rename(
+    Kategorie         = KLASSE_CH_OBER,
+    `Ist [Mio. CHF]`  = actual,
+    `Naiv`            = pred_naiv,
+    `LinReg`          = pred_linreg,
+    `Fehler Naiv %`   = pct_naiv,
+    `Fehler LinReg %` = pct_linreg
+  ) %>%
+  kable()
+
+cat(sprintf("MAE Naiv:   %.2f Mio. CHF\n", mean(abs(cmp_linreg$err_naiv))))
+cat(sprintf("MAE LinReg: %.2f Mio. CHF\n", mean(abs(cmp_linreg$err_linreg))))
+```
+
+LinReg trifft Querschnittsthemen, Kernenergie und Erneuerbare Energien gut, verfehlt aber Energieeffizienz deutlich. Dort ist der Trend negativ, 2024 hat die Kategorie jedoch zugelegt. Naiv liegt insgesamt vorne (MAE 5.10 vs. 5.76).
+
+# Modell 2: LinReg mit Strukturbruch-Dummy (ab 2022)
+
+Gleiche OLS-Basis wie Modell 1, aber mit einem Niveau-Dummy `post_2021` (1 für JAHR >= 2022, sonst 0). Damit wird eine einmalige Niveauverschiebung ab 2022 modelliert, während der Langzeittrend unverändert bleibt. Für 2024 gilt `post_2021 = 1`.
+
+```{r}
+#| label: linreg-bruch
+linreg_bruch_preds <- train %>%
+  mutate(post_2021 = as.integer(JAHR >= 2022)) %>%
+  group_by(KLASSE_CH_OBER) %>%
+  group_modify(~{
+    model <- lm(REP_mio ~ JAHR + post_2021, data = .x)
+    pred  <- predict(model, newdata = data.frame(JAHR = 2024, post_2021 = 1))
+    tibble(
+      pred_linreg_bruch = pred,
+      coef_bruch        = coef(model)[["post_2021"]]  # geschätzte Niveauverschiebung
+    )
+  }) %>%
+  ungroup()
+
+linreg_bruch_preds %>%
+  mutate(across(where(is.numeric), ~round(.x, 2))) %>%
+  rename(
+    Kategorie             = KLASSE_CH_OBER,
+    `Prognose 2024`       = pred_linreg_bruch,
+    `Niveaushift ab 2022` = coef_bruch
+  ) %>%
+  kable()
+```
+
+# Gesamtvergleich
+
+```{r}
+#| label: results-all
+results_all <- test %>%
+  rename(actual = REP_mio) %>%
+  left_join(naiv,               by = "KLASSE_CH_OBER") %>%
+  left_join(select(linreg_preds, KLASSE_CH_OBER, pred_linreg),
+            by = "KLASSE_CH_OBER") %>%
+  left_join(linreg_bruch_preds, by = "KLASSE_CH_OBER") %>%
+  mutate(
+    err_naiv         = pred_naiv         - actual,
+    err_linreg       = pred_linreg       - actual,
+    err_linreg_bruch = pred_linreg_bruch - actual,
+    pct_naiv         = err_naiv         / actual * 100,
+    pct_linreg       = err_linreg       / actual * 100,
+    pct_linreg_bruch = err_linreg_bruch / actual * 100
+  )
+
+results_all %>%
+  select(KLASSE_CH_OBER, actual,
+         pred_naiv, pred_linreg, pred_linreg_bruch,
+         pct_naiv, pct_linreg, pct_linreg_bruch) %>%
+  mutate(across(where(is.numeric), ~round(.x, 2))) %>%
+  rename(
+    Kategorie            = KLASSE_CH_OBER,
+    `Ist [Mio. CHF]`     = actual,
+    `Naiv`               = pred_naiv,
+    `LinReg`             = pred_linreg,
+    `LinReg+Bruch`       = pred_linreg_bruch,
+    `% Naiv`             = pct_naiv,
+    `% LinReg`           = pct_linreg,
+    `% LinReg+Bruch`     = pct_linreg_bruch
+  ) %>%
+  kable()
+```
+
+```{r}
+#| label: eval-summary
+tibble(
+  Modell = c("Naiv", "LinReg", "LinReg+Bruch"),
+  `MAE [Mio. CHF]`  = c(
+    mean(abs(results_all$err_naiv)),
+    mean(abs(results_all$err_linreg)),
+    mean(abs(results_all$err_linreg_bruch))
+  ),
+  `RMSE [Mio. CHF]` = c(
+    sqrt(mean(results_all$err_naiv^2)),
+    sqrt(mean(results_all$err_linreg^2)),
+    sqrt(mean(results_all$err_linreg_bruch^2))
+  )
+) %>%
+  mutate(across(where(is.numeric), ~round(.x, 2))) %>%
+  kable()
+```
+
+```{r}
+#| label: fig-vergleich
+#| fig-cap: "Vorhersage vs. Ist-Wert 2024 pro Oberkategorie, alle Modelle."
+results_all %>%
+  select(KLASSE_CH_OBER,
+         `Ist 2024`     = actual,
+         `Naiv`         = pred_naiv,
+         `LinReg`       = pred_linreg,
+         `LinReg+Bruch` = pred_linreg_bruch) %>%
+  pivot_longer(-KLASSE_CH_OBER, names_to = "Modell", values_to = "REP_mio") %>%
+  mutate(Modell = factor(Modell,
+    levels = c("Ist 2024", "Naiv", "LinReg", "LinReg+Bruch"))) %>%
+  ggplot(aes(x = KLASSE_CH_OBER, y = REP_mio, fill = Modell)) +
+  geom_col(position = "dodge") +
+  labs(x = NULL, y = "REP [Mio. CHF]", fill = NULL) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 20, hjust = 1))
+```
+
+# Fazit
+
+Das Naiv-Modell schneidet mit MAE 5.10 und RMSE 7.04 am besten ab. Das liegt daran, dass 2024 den Wert von 2023 näher fortsetzt als den negativen Trend, den die Regression auf 2018-2023 schätzt. Die Anomalien 2021/2022 ziehen die OLS-Trendlinie nach unten, was bei Energieeffizienz zu einem Fehler von -16.6% führt, obwohl die Kategorie 2024 eigentlich grösser wurde.
+
+LinReg+Bruch verbessert die reine LinReg (MAE 5.76 auf 5.24) und liefert eine inhaltlich sauberere Modellierung, da der Strukturbruch ab 2022 explizit berücksichtigt wird. Sie schlägt Naiv aber noch nicht, weil der extrapolierte Negativtrend auch mit Dummy zu stark bleibt.
+
+Kernenergie ist die am besten vorhergesagte Kategorie über alle Modelle, weil sie einen stabilen positiven Trend ohne grosse Brüche zeigt.
