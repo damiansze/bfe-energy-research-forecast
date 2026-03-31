@@ -1,15 +1,66 @@
-# pro4Da_Weiterentwicklung_der_Energieforschungsstatistik
+# Energieforschungsstatistik (pro4Da)
 
-Dieses Repository beinhaltet alle Dateien bezüglich des Projekts pro4Da.
+Projekt im Auftrag des **Bundesamts für Energie (BFE)**. Ziel ist es, die jährliche Energieforschungsstatistik der Schweiz zu analysieren und ein Modell zu entwickeln, das die Forschungskosten für das Folgejahr schätzen kann.
 
-## Projektinformation
+Ansprechperson BFE: Michael Moser (michael.moser@bfe.admin.ch)
 
-Wir haben uns für die Ausführung eines "Lean-Scrum" entschieden. Sprich, wir fügen genau so viele Verantwortlichkeiten und Elemente hinzu, damit die Aufgabe effizient und erfolgreich erfüllt werden kann. Die Verantwortlichkeiten sind zudem nicht fix verteilt sondern können auch kollektiv im Team ausgeführt werden.
+**Team FS26:** Alessandro Gregori, Damian Szedalik, Nabil Mikhael, Traver Dinten, Yanis Weber
 
-### Projektrollen
+---
 
-Scrum-Master: Alessandro et al.
+## Projekt-Setup
 
-Kunde: Bundesamt für Energie BFE
+**Voraussetzungen:** R >= 4.5, RStudio empfohlen, Git installiert
 
-Vertreter: Michael Moser (michael.moser@bfe.admin.ch)
+**1. Repository klonen**
+
+```bash
+git clone <repository-url>
+cd pro4da_weiterentwicklung_der_energieforschungsstatistik
+```
+
+**2. Abhängigkeiten installieren**
+
+Das Projekt nutzt `renv` für reproduzierbare Paketversionen. Beim ersten Öffnen in RStudio einmalig ausführen:
+
+```r
+install.packages("renv")
+renv::restore()
+```
+
+---
+
+## Daten beschaffen und vorbereiten
+
+Die Rohdaten sind **nicht im Repository** enthalten (gitignoriert). Sie werden vom BFE zur Verfügung gestellt und müssen manuell in den Ordner `data/` kopiert werden. Das Format der Files ist `YYYY-EFstat-Daten.rda`. Im FS26 stehen Daten 2018-2024 zur Verfügung.
+
+Danach einmalig das Bereinigungsscript ausführen, das datenschutzrelevante Kontaktspalten aus den Files entfernt:
+
+```r
+# Von Projekt-Root aus ausführen (RStudio-Standard)
+source("scripts/prepare_data.r")
+```
+
+Wenn die Daten bereits bereinigt sind, gibt das Script für jedes File "Keine Kontaktspalten gefunden" aus und macht keine Änderungen.
+
+---
+
+## Projektstruktur
+
+```
+data/              Rohdaten (gitignoriert, vom BFE beziehen)
+scripts/
+  prepare_data.r   Datenbereinigungs-Script (einmalig ausführen)
+eda/
+  EFstat-Analyse.qmd              Explorative Datenanalyse
+  Finanzbeitrag_Einbruchanalyse.qmd  Tiefenanalyse Einbruch 2022
+  EDA.md                          Zusammenfassung EDA-Erkenntnisse
+models/
+  model_linreg.qmd   Baseline-Prognosemodell (Naiv: 2023 = 2024) + LinReg
+  models.md          Zusammenfassung Modell-Erkenntnisse
+```
+
+---
+
+## Projektstand & nächste Schritte
+
