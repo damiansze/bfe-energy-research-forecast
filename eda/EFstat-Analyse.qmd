@@ -6,6 +6,7 @@ format:
     toc: true
     toc-location: right
     toc-title: "Inhalt"
+    embed-resources: true
 ---
 
 # Einleitung
@@ -34,7 +35,7 @@ Jede `.rda`-Datei wird in eine separate Umgebung geladen, um Konflikte mit globa
 years <- 2018:2024
 
 efstat_list <- map(years, function(y) {
-  path <- paste0("data/", y, "-EFstat-Daten.rda")
+  path <- paste0("../data/", y, "-EFstat-Daten.rda")
   env <- new.env()
   load(path, envir = env)
   get(ls(env)[1], envir = env)
