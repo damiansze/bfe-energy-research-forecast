@@ -1,0 +1,654 @@
+---
+title: "α-Faktor: Explorative Analyse und Modellierung"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    embed-resources: true
+---
+
+```{r}
+#| label: setup
+#| message: false
+#| warning: false
+library(tidyverse)
+library(lme4)
+
+# Farbpalette für CH-Oberkategorien (gut unterscheidbar)
+ober_colors <- c(
+  "Energieeffizienz" = "#E41A1C",
+  "Erneuerbare Energien" = "#4DAF4A",
+  "Kernenergie" = "#377EB8",
+  "Querschnittsthemen" = "#984EA3"
+)
+```
+
+# Daten laden
+
+Die Datei `owncontribution-factors.csv` enthält die offiziellen α-Faktoren (Eigenmittel-Multiplikatoren) vom BFE, auf der Ebene CH-Unterkategorie × Forschungsstätte × Jahr.
+
+**Was bedeutet α?** Der Wert α ist ein Multiplikator für die Eigenleistung: OWN = α × REP. Ein α von 1.5 bedeutet also, dass die Eigenleistung 150% des gemeldeten Finanzbeitrags beträgt. Die Gesamtkosten wären dann REP + OWN = REP + 1.5 × REP = 2.5 × REP, und die Eigenleistung macht 1.5/2.5 = 60% der Gesamtkosten aus. Je höher α, desto grösser der Eigenanteil relativ zum gemeldeten Beitrag.
+
+**Ist α eine Formel?** α ist keine berechnete Formel im klassischen Sinn, sondern eine Lookup-Tabelle: für jede Kombination aus CH-Klassifizierung (i), Forschungsstätte (j) und Jahr (t) existiert ein fester α-Wert. Man könnte versuchen, eine empirische Formel zu fitten (z.B. α ≈ μ + β_i + γ_j), aber die Daten zeigen, dass die Interaktion (i × j) dominiert — d.h. die Kombination von Kategorie und Institution bestimmt α, nicht deren getrennte Effekte. Die spannendere Frage wäre, von Michael zu erfahren, *woher* die α-Werte kommen (z.B. BFS-Hochschulfinanzierungsdaten).
+
+```{r}
+#| label: load-data
+alpha_raw <- read_csv("../data/owncontribution-factors.csv",
+                       locale = locale(encoding = "latin1"),
+                       show_col_types = FALSE)
+
+glimpse(alpha_raw)
+```
+
+```{r}
+#| label: basic-checks
+cat("Zeilen:", nrow(alpha_raw), "\n")
+cat("Jahre:", sort(unique(alpha_raw$JAHR)), "\n")
+cat("Forschungsstätten:", n_distinct(alpha_raw$FORSCHUNGSSTAETTE), "\n")
+cat("CH-Unterkategorien:", n_distinct(alpha_raw$KLASSE_CH), "\n")
+cat("Fehlende EIGENMITTEL:", sum(is.na(alpha_raw$EIGENMITTEL)), "\n")
+```
+
+```{r}
+#| label: prep
+# Encoding-Fix für Umlaute und Oberkategorie ergänzen
+alpha <- alpha_raw %>%
+  mutate(
+    KLASSE_CH = str_replace_all(KLASSE_CH, "Ã¤", "ä"),
+    KLASSE_CH = str_replace_all(KLASSE_CH, "Ã¶", "ö"),
+    KLASSE_CH = str_replace_all(KLASSE_CH, "Ã¼", "ü"),
+    KLASSE_CH = str_replace_all(KLASSE_CH, "Ã\u0084", "Ä"),
+    KLASSE_CH = str_replace_all(KLASSE_CH, "Ã\u0096", "Ö"),
+    KLASSE_CH = str_replace_all(KLASSE_CH, "Ã\u009C", "Ü"),
+    KLASSE_CH_OBER = case_when(
+      str_starts(KLASSE_CH, "1") ~ "Energieeffizienz",
+      str_starts(KLASSE_CH, "2") ~ "Erneuerbare Energien",
+      str_starts(KLASSE_CH, "3") ~ "Kernenergie",
+      str_starts(KLASSE_CH, "4") ~ "Querschnittsthemen",
+      TRUE ~ "Unbekannt"
+    )
+  )
+```
+
+# Explorative Analyse
+
+## Gesamtverteilung
+
+```{r}
+#| label: fig-hist
+#| fig-cap: "Verteilung der α-Werte über alle Jahre und Zellen"
+alpha %>%
+  ggplot(aes(x = EIGENMITTEL)) +
+  geom_histogram(bins = 50, fill = "steelblue", color = "white", alpha = 0.8) +
+  labs(x = "α (Eigenmittel-Faktor)", y = "Anzahl") +
+  theme_minimal()
+```
+
+```{r}
+#| label: summary-stats
+summary(alpha$EIGENMITTEL)
+cat("\nQuantile:\n")
+quantile(alpha$EIGENMITTEL, probs = c(0.01, 0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95, 0.99))
+```
+
+## Verteilung pro Jahr
+
+Die Boxplots zeigen die Verteilung der α-Werte pro Jahr. So erkennen wir strukturelle Verschiebungen und ob Extremwerte systematisch oder sporadisch auftreten.
+
+```{r}
+#| label: fig-boxplot-yearly
+#| fig-cap: "Verteilung der α-Werte pro Jahr (Boxplot)"
+#| fig-height: 6
+alpha %>%
+  ggplot(aes(x = factor(JAHR), y = EIGENMITTEL)) +
+  geom_boxplot(fill = "steelblue", alpha = 0.3, outlier.color = "coral", outlier.size = 1) +
+  labs(x = "Jahr", y = "α (Eigenmittel-Faktor)") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+Der Violin-Plot zeigt die Kernverteilung besser, da die Extremwerte (1%/99%-Quantile) entfernt sind.
+
+```{r}
+#| label: fig-violin-yearly
+#| fig-cap: "Verteilung der α-Werte pro Jahr (Violin-Plot, ohne 1%/99%-Quantile)"
+#| fig-height: 6
+q01 <- quantile(alpha$EIGENMITTEL, 0.01)
+q99 <- quantile(alpha$EIGENMITTEL, 0.99)
+
+alpha %>%
+  filter(EIGENMITTEL > q01, EIGENMITTEL < q99) %>%
+  ggplot(aes(x = factor(JAHR), y = EIGENMITTEL)) +
+  geom_violin(fill = "steelblue", alpha = 0.3) +
+  geom_boxplot(width = 0.1, fill = "white", outlier.size = 0.5) +
+  labs(x = "Jahr", y = "α (ohne 1%/99%-Quantile)") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+## Extremwert-Analyse
+
+Einige α-Werte sind negativ oder sehr hoch (> 5). Diese verzerren Mittelwerte und destabilisieren Regressionsmodelle. Ein negativer α bedeutet, dass die "Eigenleistung" negativ wäre — das ist inhaltlich schwer interpretierbar und deutet auf Spezialfälle oder Datenfehler hin.
+
+```{r}
+#| label: extremes-neg
+neg <- alpha %>% filter(EIGENMITTEL < 0)
+cat("Negative α-Werte:", nrow(neg), "\n\n")
+if (nrow(neg) > 0) {
+  neg %>%
+    arrange(EIGENMITTEL) %>%
+    head(20) %>%
+    knitr::kable(digits = 3, caption = "Die 20 niedrigsten (negativen) α-Werte")
+}
+```
+
+```{r}
+#| label: extremes-high
+high <- alpha %>% filter(EIGENMITTEL > 5)
+cat("α-Werte > 5:", nrow(high), "\n")
+cat("(α > 5 bedeutet: Eigenleistung > 500% des REP)\n\n")
+if (nrow(high) > 0) {
+  high %>%
+    arrange(desc(EIGENMITTEL)) %>%
+    head(20) %>%
+    knitr::kable(digits = 3, caption = "Die 20 höchsten α-Werte (> 5)")
+}
+```
+
+```{r}
+#| label: fig-extremes-by-fs
+#| fig-cap: "Anzahl Extremwerte nach Forschungsstätte"
+alpha %>%
+  mutate(extreme = case_when(
+    EIGENMITTEL < 0 ~ "negativ",
+    EIGENMITTEL > 5 ~ "> 5",
+    TRUE ~ "normal"
+  )) %>%
+  filter(extreme != "normal") %>%
+  count(FORSCHUNGSSTAETTE, extreme) %>%
+  ggplot(aes(x = reorder(FORSCHUNGSSTAETTE, n), y = n, fill = extreme)) +
+  geom_col() +
+  coord_flip() +
+  labs(x = "Forschungsstätte", y = "Anzahl Extremwerte", fill = "Typ") +
+  theme_minimal() +
+  scale_fill_manual(values = c("negativ" = "#E41A1C", "> 5" = "#FF7F00"))
+```
+
+```{r}
+#| label: fig-extremes-by-klasse
+#| fig-cap: "Anzahl Extremwerte nach CH-Unterkategorie"
+alpha %>%
+  mutate(extreme = case_when(
+    EIGENMITTEL < 0 ~ "negativ",
+    EIGENMITTEL > 5 ~ "> 5",
+    TRUE ~ "normal"
+  )) %>%
+  filter(extreme != "normal") %>%
+  count(KLASSE_CH, extreme) %>%
+  ggplot(aes(x = reorder(KLASSE_CH, n), y = n, fill = extreme)) +
+  geom_col() +
+  coord_flip() +
+  labs(x = "CH-Unterkategorie", y = "Anzahl Extremwerte", fill = "Typ") +
+  theme_minimal() +
+  scale_fill_manual(values = c("negativ" = "#E41A1C", "> 5" = "#FF7F00")) +
+  theme(axis.text.y = element_text(size = 7))
+```
+
+## α über die Zeit (aggregiert)
+
+```{r}
+#| label: fig-alpha-yearly
+#| fig-cap: "α-Faktor pro Jahr: Mittelwert, Median und IQR"
+alpha_yearly <- alpha %>%
+  group_by(JAHR) %>%
+  summarise(
+    mean = mean(EIGENMITTEL, na.rm = TRUE),
+    median = median(EIGENMITTEL, na.rm = TRUE),
+    sd = sd(EIGENMITTEL, na.rm = TRUE),
+    q25 = quantile(EIGENMITTEL, 0.25, na.rm = TRUE),
+    q75 = quantile(EIGENMITTEL, 0.75, na.rm = TRUE),
+    n = n(),
+    .groups = "drop"
+  )
+
+ggplot(alpha_yearly, aes(x = JAHR)) +
+  geom_ribbon(aes(ymin = q25, ymax = q75), alpha = 0.2, fill = "steelblue") +
+  geom_line(aes(y = mean), color = "steelblue", linewidth = 1) +
+  geom_line(aes(y = median), color = "coral", linewidth = 1, linetype = "dashed") +
+  geom_point(aes(y = mean), color = "steelblue", size = 2) +
+  labs(x = "Jahr", y = "α",
+       subtitle = "Blau = Mittelwert, Rot gestrichelt = Median, Band = IQR") +
+  theme_minimal()
+```
+
+```{r}
+#| label: yearly-stats
+alpha_yearly %>%
+  knitr::kable(digits = 3, caption = "Jährliche Statistiken der α-Werte")
+```
+
+## α nach CH-Oberkategorie
+
+Die vier Oberkategorien werden hier in separaten Facetten gezeigt, da sich die Werte von Energieeffizienz und Erneuerbare Energien stark überlagern und in einem einzelnen Plot nicht unterscheidbar sind.
+
+```{r}
+#| label: fig-alpha-by-ober
+#| fig-cap: "α-Faktor pro Jahr und CH-Oberkategorie (facettiert)"
+#| fig-height: 6
+alpha %>%
+  group_by(JAHR, KLASSE_CH_OBER) %>%
+  summarise(mean_alpha = mean(EIGENMITTEL, na.rm = TRUE), .groups = "drop") %>%
+  ggplot(aes(x = JAHR, y = mean_alpha, color = KLASSE_CH_OBER)) +
+  geom_line(linewidth = 0.8) +
+  geom_point(size = 2) +
+  facet_wrap(~KLASSE_CH_OBER, scales = "free_y", ncol = 2) +
+  labs(x = "Jahr", y = "α (Mittelwert)") +
+  theme_minimal() +
+  scale_color_manual(values = ober_colors) +
+  theme(legend.position = "none")
+```
+
+Ergänzend der gemeinsame Plot mit allen vier Linien:
+
+```{r}
+#| label: fig-alpha-by-ober-combined
+#| fig-cap: "α-Faktor pro Jahr und CH-Oberkategorie (gemeinsam)"
+alpha %>%
+  group_by(JAHR, KLASSE_CH_OBER) %>%
+  summarise(mean_alpha = mean(EIGENMITTEL, na.rm = TRUE), .groups = "drop") %>%
+  ggplot(aes(x = JAHR, y = mean_alpha, color = KLASSE_CH_OBER)) +
+  geom_line(linewidth = 0.8) +
+  geom_point(size = 2) +
+  labs(x = "Jahr", y = "α (Mittelwert)", color = "CH-Oberkategorie") +
+  theme_minimal() +
+  scale_color_manual(values = ober_colors) +
+  theme(legend.position = "bottom")
+```
+
+## α nach Forschungsstätte
+
+```{r}
+#| label: fig-alpha-by-fs
+#| fig-cap: "α-Faktor pro Jahr für die grössten Forschungsstätten"
+#| fig-height: 8
+top_fs <- alpha %>%
+  count(FORSCHUNGSSTAETTE, sort = TRUE) %>%
+  head(12) %>%
+  pull(FORSCHUNGSSTAETTE)
+
+alpha %>%
+  filter(FORSCHUNGSSTAETTE %in% top_fs) %>%
+  ggplot(aes(x = JAHR, y = EIGENMITTEL, color = KLASSE_CH_OBER)) +
+  geom_line(aes(group = KLASSE_CH), alpha = 0.7, linewidth = 0.6) +
+  geom_point(size = 1, alpha = 0.7) +
+  facet_wrap(~FORSCHUNGSSTAETTE, scales = "free_y") +
+  labs(x = "Jahr", y = "α", color = "CH-Oberklasse") +
+  theme_minimal() +
+  scale_color_manual(values = ober_colors) +
+  theme(legend.position = "bottom",
+        axis.text.x = element_text(angle = 45, hjust = 1, size = 7))
+```
+
+## α nach CH-Unterkategorie
+
+Jedes Panel zeigt den mittleren α-Wert einer Unterkategorie über alle Forschungsstätten. Der markante Einbruch um 2014 in vielen Kategorien ist auffällig und sollte mit Michael geklärt werden (methodischer Wechsel?).
+
+```{r}
+#| label: fig-alpha-by-unter
+#| fig-cap: "α-Faktor pro Jahr und CH-Unterkategorie"
+#| fig-height: 10
+alpha %>%
+  group_by(JAHR, KLASSE_CH) %>%
+  summarise(mean_alpha = mean(EIGENMITTEL, na.rm = TRUE), .groups = "drop") %>%
+  ggplot(aes(x = JAHR, y = mean_alpha)) +
+  geom_line(linewidth = 0.6, color = "steelblue") +
+  geom_point(size = 1.5, color = "steelblue") +
+  facet_wrap(~KLASSE_CH, scales = "free_y", ncol = 3) +
+  labs(x = "Jahr", y = "α (Mittelwert)") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 7),
+        strip.text = element_text(size = 6))
+```
+
+## Stabilität: Variationskoeffizient pro Zelle
+
+Der **Variationskoeffizient (CV)** misst, wie stark α innerhalb einer Zelle (= bestimmte Kombination von Unterkategorie und Forschungsstätte) über die Jahre schwankt. Er wird berechnet als CV = Standardabweichung / Mittelwert.
+
+- CV = 0.1: Schwankung beträgt nur 10% des Mittelwerts → sehr stabil
+- CV = 0.5: Schwankung beträgt 50% des Mittelwerts → instabil
+- CV > 1: Schwankung ist grösser als der Mittelwert → sehr instabil (oft durch Extremwerte verursacht)
+
+```{r}
+#| label: fig-cv
+#| fig-cap: "Variationskoeffizient von α pro Zelle (Unterkategorie × Forschungsstätte)"
+cell_stability <- alpha %>%
+  group_by(KLASSE_CH, FORSCHUNGSSTAETTE) %>%
+  summarise(
+    mean_alpha = mean(EIGENMITTEL, na.rm = TRUE),
+    sd_alpha = sd(EIGENMITTEL, na.rm = TRUE),
+    cv = sd_alpha / abs(mean_alpha),
+    n_years = n(),
+    .groups = "drop"
+  ) %>%
+  filter(n_years >= 3)
+
+ggplot(cell_stability, aes(x = cv)) +
+  geom_histogram(bins = 40, fill = "steelblue", color = "white", alpha = 0.8) +
+  geom_vline(xintercept = median(cell_stability$cv, na.rm = TRUE),
+             color = "coral", linetype = "dashed", linewidth = 1) +
+  labs(x = "Variationskoeffizient (CV)", y = "Anzahl Zellen",
+       subtitle = paste("Median CV =", round(median(cell_stability$cv, na.rm = TRUE), 3))) +
+  theme_minimal()
+```
+
+Die Verteilung zeigt, dass die grosse Mehrheit der Zellen stabil ist (CV < 0.5), aber einige wenige Zellen extreme CV-Werte haben (> 2). Diese Ausreisser entstehen, wenn der Mittelwert nahe null liegt (z.B. bei Zellen mit negativen α-Werten), wodurch der CV explodiert.
+
+```{r}
+#| label: cv-summary
+cat("Anteil Zellen mit CV < 0.1:", 
+    round(mean(cell_stability$cv < 0.1, na.rm = TRUE) * 100, 1), "%  (sehr stabil)\n")
+cat("Anteil Zellen mit CV < 0.2:", 
+    round(mean(cell_stability$cv < 0.2, na.rm = TRUE) * 100, 1), "%  (stabil)\n")
+cat("Anteil Zellen mit CV < 0.5:", 
+    round(mean(cell_stability$cv < 0.5, na.rm = TRUE) * 100, 1), "%  (akzeptabel)\n")
+cat("Anteil Zellen mit CV >= 1: ", 
+    round(mean(cell_stability$cv >= 1, na.rm = TRUE) * 100, 1), "%  (instabil)\n")
+```
+
+```{r}
+#| label: cv-extremes
+# Welche Zellen sind besonders instabil?
+cell_stability %>%
+  filter(cv >= 1) %>%
+  arrange(desc(cv)) %>%
+  knitr::kable(digits = 3, caption = "Instabile Zellen (CV ≥ 1)")
+```
+
+## Heatmap: Abdeckung über die Jahre
+
+Diese Heatmap zeigt, wie viele Forschungsstätten pro CH-Unterkategorie und Jahr einen α-Wert haben. Gelb/hell = viele Forschungsstätten (ca. 24–25), dunkel/lila = wenige (ca. 17–18). Eine stabile, gleichmässige Abdeckung erleichtert die Modellierung.
+
+```{r}
+#| label: fig-coverage
+#| fig-cap: "Abdeckung: Anzahl Forschungsstätten pro Unterkategorie und Jahr"
+alpha %>%
+  count(JAHR, KLASSE_CH) %>%
+  ggplot(aes(x = factor(JAHR), y = KLASSE_CH, fill = n)) +
+  geom_tile(color = "white") +
+  scale_fill_viridis_c() +
+  labs(x = "Jahr", y = "CH-Unterkategorie", fill = "Anzahl FS") +
+  theme_minimal() +
+  theme(axis.text.y = element_text(size = 7),
+        axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+# Datenbereinigung für Modellierung
+
+Basierend auf der Extremwert-Analyse schliessen wir unplausible Werte aus: α muss positiv sein (negative Eigenleistung ist nicht sinnvoll) und sollte unter 5 liegen (Eigenleistung > 500% des REP ist ungewöhnlich).
+
+```{r}
+#| label: cleaning
+alpha_clean <- alpha %>%
+  filter(EIGENMITTEL > 0, EIGENMITTEL <= 5)
+
+cat("Originaldaten:", nrow(alpha), "Zeilen\n")
+cat("Bereinigte Daten:", nrow(alpha_clean), "Zeilen\n")
+cat("Entfernt:", nrow(alpha) - nrow(alpha_clean), "Zeilen (",
+    round((nrow(alpha) - nrow(alpha_clean)) / nrow(alpha) * 100, 1), "%)\n")
+```
+
+```{r}
+#| label: fig-clean-hist
+#| fig-cap: "Verteilung der bereinigten α-Werte"
+alpha_clean %>%
+  ggplot(aes(x = EIGENMITTEL)) +
+  geom_histogram(bins = 50, fill = "steelblue", color = "white", alpha = 0.8) +
+  labs(x = "α (bereinigt, 0 < α ≤ 5)", y = "Anzahl") +
+  theme_minimal()
+```
+
+# Modellierung
+
+## Ziel
+
+Wir wollen α für 2024 vorhersagen, basierend auf historischen Werten. Da α pro Zelle (i,j) im gegebenen Jahr ein einzelner Wert ist, haben wir pro Zelle maximal 15 Datenpunkte. Wir vergleichen vier Ansätze.
+
+## Train/Test-Split
+
+```{r}
+#| label: split
+test_year <- max(alpha_clean$JAHR)
+train <- alpha_clean %>% filter(JAHR < test_year)
+test  <- alpha_clean %>% filter(JAHR == test_year)
+cat("Testjahr:", test_year, "\n")
+cat("Training:", nrow(train), "Beobachtungen\n")
+cat("Test:    ", nrow(test), "Beobachtungen\n")
+```
+
+## Ansatz 1: Naive Baseline (Vorjahr)
+
+Für jede Zelle (i, j) übernehmen wir den α-Wert von 2023 als Vorhersage für 2024. Dieser Ansatz nutzt die hohe Autokorrelation: α ändert sich innerhalb einer Zelle von Jahr zu Jahr nur wenig.
+
+```{r}
+#| label: naive
+pred_naive <- train %>%
+  filter(JAHR == test_year - 1) %>%
+  select(KLASSE_CH, FORSCHUNGSSTAETTE, alpha_pred = EIGENMITTEL)
+
+eval_naive <- test %>%
+  inner_join(pred_naive, by = c("KLASSE_CH", "FORSCHUNGSSTAETTE")) %>%
+  mutate(residual = EIGENMITTEL - alpha_pred)
+
+rmse_naive <- sqrt(mean(eval_naive$residual^2))
+mae_naive  <- mean(abs(eval_naive$residual))
+cat("Naive Baseline (Vorjahr):\n")
+cat("  RMSE:", round(rmse_naive, 4), "\n")
+cat("  MAE: ", round(mae_naive, 4), "\n")
+cat("  Zellen evaluiert:", nrow(eval_naive), "von", nrow(test), "\n")
+```
+
+## Ansatz 2: Zell-Mittelwert
+
+Mittelwert über alle Trainingsjahre pro Zelle. Glättet kurzfristige Schwankungen, verliert aber Aktualität.
+
+```{r}
+#| label: cellmean
+pred_mean <- train %>%
+  group_by(KLASSE_CH, FORSCHUNGSSTAETTE) %>%
+  summarise(alpha_pred = mean(EIGENMITTEL, na.rm = TRUE), .groups = "drop")
+
+eval_mean <- test %>%
+  inner_join(pred_mean, by = c("KLASSE_CH", "FORSCHUNGSSTAETTE")) %>%
+  mutate(residual = EIGENMITTEL - alpha_pred)
+
+rmse_mean <- sqrt(mean(eval_mean$residual^2))
+mae_mean  <- mean(abs(eval_mean$residual))
+cat("Zell-Mittelwert:\n")
+cat("  RMSE:", round(rmse_mean, 4), "\n")
+cat("  MAE: ", round(mae_mean, 4), "\n")
+cat("  Zellen evaluiert:", nrow(eval_mean), "von", nrow(test), "\n")
+```
+
+## Ansatz 3: Exponential Weighted Mean
+
+Kompromiss: jüngere Jahre werden stärker gewichtet (λ = 0.7 bedeutet, das Vorjahr zählt 70%, das Jahr davor 49%, usw.).
+
+```{r}
+#| label: ewm
+lambda <- 0.7
+
+pred_ewm <- train %>%
+  group_by(KLASSE_CH, FORSCHUNGSSTAETTE) %>%
+  arrange(JAHR) %>%
+  mutate(
+    years_ago = max(JAHR) - JAHR,
+    weight = lambda^years_ago
+  ) %>%
+  summarise(
+    alpha_pred = sum(EIGENMITTEL * weight) / sum(weight),
+    .groups = "drop"
+  )
+
+eval_ewm <- test %>%
+  inner_join(pred_ewm, by = c("KLASSE_CH", "FORSCHUNGSSTAETTE")) %>%
+  mutate(residual = EIGENMITTEL - alpha_pred)
+
+rmse_ewm <- sqrt(mean(eval_ewm$residual^2))
+mae_ewm  <- mean(abs(eval_ewm$residual))
+cat("Exponential Weighted Mean (λ=0.7):\n")
+cat("  RMSE:", round(rmse_ewm, 4), "\n")
+cat("  MAE: ", round(mae_ewm, 4), "\n")
+cat("  Zellen evaluiert:", nrow(eval_ewm), "von", nrow(test), "\n")
+```
+
+## Ansatz 4: Mixed-Effects-Modell
+
+Das **Linear Mixed Model (LMM)** versucht, α durch drei Komponenten zu erklären:
+
+1. **Zeittrend** (JAHR): ein linearer Trend über alle Zellen hinweg
+2. **CH-Oberkategorie** (Fixed Effect): systematische Niveauunterschiede zwischen Energieeffizienz, Erneuerbare, Kernenergie und Querschnittsthemen
+3. **Forschungsstätte** (Random Intercept): jede Institution hat ein eigenes α-Niveau. Forschungsstätten mit wenigen Beobachtungen werden automatisch Richtung Gesamtmittel gezogen (Shrinkage).
+
+Die Idee dahinter: Wenn z.B. ETHZ generell höhere α-Werte hat als FHNW, und Kernenergie generell andere Werte als Erneuerbare, dann kann man α als Summe dieser Effekte vorhersagen. Das Problem bei diesen Daten: die α-Werte sind **zell-spezifisch** — die Kombination (ETHZ × Kernenergie) hat einen eigenen Wert, der nicht gut als additive Summe von "ETHZ-Effekt" + "Kernenergie-Effekt" darstellbar ist.
+
+```{r}
+#| label: lmm
+train_lmm <- train %>%
+  mutate(JAHR_c = JAHR - 2015)
+
+mod <- lmer(EIGENMITTEL ~ JAHR_c + KLASSE_CH_OBER + (1 | FORSCHUNGSSTAETTE),
+            data = train_lmm)
+
+summary(mod)
+```
+
+```{r}
+#| label: lmm-eval
+test_lmm <- test %>%
+  mutate(JAHR_c = JAHR - 2015)
+
+test_lmm$alpha_pred <- predict(mod, newdata = test_lmm, allow.new.levels = TRUE)
+
+eval_lmm <- test_lmm %>%
+  mutate(residual = EIGENMITTEL - alpha_pred)
+
+rmse_lmm <- sqrt(mean(eval_lmm$residual^2))
+mae_lmm  <- mean(abs(eval_lmm$residual))
+cat("Mixed-Effects-Modell (bereinigt):\n")
+cat("  RMSE:", round(rmse_lmm, 4), "\n")
+cat("  MAE: ", round(mae_lmm, 4), "\n")
+cat("  Zellen evaluiert:", nrow(eval_lmm), "von", nrow(test), "\n")
+```
+
+## Vergleich der Ansätze
+
+```{r}
+#| label: fig-comparison
+#| fig-cap: "RMSE und MAE der vier Vorhersage-Ansätze"
+common_cells <- Reduce(intersect, list(
+  paste(eval_naive$KLASSE_CH, eval_naive$FORSCHUNGSSTAETTE),
+  paste(eval_mean$KLASSE_CH, eval_mean$FORSCHUNGSSTAETTE),
+  paste(eval_ewm$KLASSE_CH, eval_ewm$FORSCHUNGSSTAETTE),
+  paste(eval_lmm$KLASSE_CH, eval_lmm$FORSCHUNGSSTAETTE)
+))
+
+calc_metrics <- function(df) {
+  df %>%
+    mutate(key = paste(KLASSE_CH, FORSCHUNGSSTAETTE)) %>%
+    filter(key %in% common_cells) %>%
+    summarise(RMSE = sqrt(mean(residual^2)), MAE = mean(abs(residual)))
+}
+
+comparison <- bind_rows(
+  calc_metrics(eval_naive) %>% mutate(Ansatz = "1. Naive (Vorjahr)"),
+  calc_metrics(eval_mean) %>% mutate(Ansatz = "2. Zell-Mittelwert"),
+  calc_metrics(eval_ewm) %>% mutate(Ansatz = "3. Exp. Weighted"),
+  calc_metrics(eval_lmm) %>% mutate(Ansatz = "4. Mixed-Effects")
+)
+
+comparison %>%
+  pivot_longer(cols = c(RMSE, MAE), names_to = "Metrik", values_to = "Wert") %>%
+  ggplot(aes(x = Ansatz, y = Wert, fill = Metrik)) +
+  geom_col(position = "dodge", alpha = 0.8) +
+  labs(y = "Fehler (auf α-Skala)") +
+  theme_minimal() +
+  scale_fill_manual(values = c("RMSE" = "steelblue", "MAE" = "coral")) +
+  theme(axis.text.x = element_text(angle = 20, hjust = 1))
+
+comparison %>%
+  knitr::kable(digits = 4, caption = "Vergleich der Vorhersagequalität")
+```
+
+## Predicted vs. Actual
+
+```{r}
+#| label: fig-pred-vs-actual-naive
+#| fig-cap: "Vorhergesagtes vs. tatsächliches α (Naive Baseline)"
+eval_naive %>%
+  ggplot(aes(x = alpha_pred, y = EIGENMITTEL)) +
+  geom_point(aes(color = KLASSE_CH_OBER), size = 2, alpha = 0.5) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "grey40") +
+  labs(x = "α vorhergesagt (Vorjahr)", y = "α tatsächlich (2024)", color = "CH-Oberklasse") +
+  theme_minimal() +
+  scale_color_manual(values = ober_colors) +
+  theme(legend.position = "bottom")
+```
+
+```{r}
+#| label: fig-pred-vs-actual-lmm
+#| fig-cap: "Vorhergesagtes vs. tatsächliches α (Mixed-Effects-Modell)"
+eval_lmm %>%
+  ggplot(aes(x = alpha_pred, y = EIGENMITTEL)) +
+  geom_point(aes(color = KLASSE_CH_OBER), size = 2, alpha = 0.5) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "grey40") +
+  labs(x = "α vorhergesagt (LMM)", y = "α tatsächlich (2024)", color = "CH-Oberklasse") +
+  theme_minimal() +
+  scale_color_manual(values = ober_colors) +
+  theme(legend.position = "bottom")
+```
+
+## Residuen-Analyse
+
+```{r}
+#| label: fig-residuals-naive
+#| fig-cap: "Residuen der Naive Baseline nach CH-Oberkategorie"
+eval_naive %>%
+  ggplot(aes(x = KLASSE_CH_OBER, y = residual)) +
+  geom_boxplot(fill = "steelblue", alpha = 0.3) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "grey40") +
+  labs(x = "CH-Oberkategorie", y = "Residual (actual − predicted)") +
+  theme_minimal() +
+  coord_flip()
+```
+
+```{r}
+#| label: fig-residuals-by-fs
+#| fig-cap: "Residuen der Naive Baseline nach Forschungsstätte (Top 12)"
+eval_naive %>%
+  filter(FORSCHUNGSSTAETTE %in% top_fs) %>%
+  ggplot(aes(x = FORSCHUNGSSTAETTE, y = residual)) +
+  geom_boxplot(fill = "steelblue", alpha = 0.3) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "grey40") +
+  labs(x = "Forschungsstätte", y = "Residual (actual − predicted)") +
+  theme_minimal() +
+  coord_flip()
+```
+
+# Fazit
+
+```{r}
+#| label: fazit-table
+comparison %>%
+  knitr::kable(digits = 4, caption = "Zusammenfassung der Vorhersagequalität für α")
+```
+
+**Zentrale Erkenntnisse:**
+
+- **α ist ein Multiplikator**: OWN = α × REP. Ein α von 1.5 bedeutet, die Eigenleistung ist 150% des REP, also 60% der Gesamtkosten.
+- α = f(KLASSE_CH, FORSCHUNGSSTAETTE, JAHR) ist eine **Lookup-Tabelle** mit zell-spezifischen Werten, keine einfach additive Funktion.
+- Die **Naive Baseline (Vorjahr)** ist der stärkste Ansatz, da α von Jahr zu Jahr wenig schwankt.
+- **Extremwerte** (negative und sehr hohe α) verzerren Modelle und sollten mit Michael geklärt werden.
+- Das **Mixed-Effects-Modell** bringt keinen Vorteil, weil α nicht additiv aus Kategorie- und Institutionseffekten zusammengesetzt ist.
+- Für die Prognose: **α(2025) ≈ α(2024)** pro Zelle, eventuell mit exponentieller Glättung.
+- Offene Fragen an Michael: Woher kommen die α-Werte? Was erklärt den Einbruch um 2014? Was bedeuten negative α-Werte?
