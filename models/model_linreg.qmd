@@ -143,11 +143,18 @@ rep_agg %>%
     data      = train,
     method    = "lm", se = FALSE,
     fullrange = TRUE,
-    linetype  = "dotted", linewidth = 0.6
+    aes(linetype = "Regression (Prediction)"),
+    linewidth = 0.6
   ) +
   geom_line(linewidth = 0.8) +
   geom_point(size = 2) +
-  geom_vline(xintercept = 2023.5, linetype = "dashed", color = "grey50") +
+  scale_linetype_manual(
+    values = c("Regression (Prediction)" = "dotted"),
+    name = NULL
+  ) +
+  guides(
+    linetype = guide_legend(override.aes = list(color = "black"))
+  ) +
   scale_x_continuous(breaks = 2018:2024, limits = c(2018, 2024)) +
   labs(x = "Jahr", y = "REP [Mio. CHF]", color = "Oberkategorie") +
   theme_minimal()
@@ -214,6 +221,47 @@ linreg_bruch_preds %>%
     `Niveaushift ab 2022` = coef_bruch
   ) %>%
   kable()
+```
+
+```{r}
+#| label: fig-zeitreihe-bruch
+#| fig-cap: "REP-Beiträge pro Oberkategorie 2018–2024. Gepunktete Linien zeigen die OLS-Trendgeraden des Modells LinReg+Bruch, auf 2018–2023 gefittet und bis 2024 extrapoliert."
+
+train_bruch <- train %>%
+  mutate(post_2021 = as.integer(JAHR >= 2022))
+
+pred_lines_bruch <- train_bruch %>%
+  group_by(KLASSE_CH_OBER) %>%
+  group_modify(~{
+    model <- lm(REP_mio ~ JAHR + post_2021, data = .x)
+    newdata <- tibble(
+      JAHR = 2018:2024,
+      post_2021 = as.integer(2018:2024 >= 2022)
+    )
+    newdata %>%
+      mutate(pred = predict(model, newdata = newdata))
+  }) %>%
+  ungroup()
+
+rep_agg %>%
+  ggplot(aes(x = JAHR, y = REP_mio, color = KLASSE_CH_OBER)) +
+  geom_line(linewidth = 0.8) +
+  geom_point(size = 2) +
+  geom_line(
+    data = pred_lines_bruch,
+    aes(y = pred, linetype = "Regression (Prediction)"),
+    linewidth = 0.6
+  ) +
+  scale_linetype_manual(
+    values = c("Regression (Prediction)" = "dotted"),
+    name = NULL
+  ) +
+  guides(
+    linetype = guide_legend(override.aes = list(color = "black"))
+  ) +
+  scale_x_continuous(breaks = 2018:2024, limits = c(2018, 2024)) +
+  labs(x = "Jahr", y = "REP [Mio. CHF]", color = "Oberkategorie") +
+  theme_minimal()
 ```
 
 # Gesamtvergleich
@@ -290,6 +338,8 @@ results_all %>%
   theme_minimal() +
   theme(axis.text.x = element_text(angle = 20, hjust = 1))
 ```
+
+LinReg+Bruch reduziert den Fehler gegenüber der einfachen linearen Regression (MAE 5.76 vs. 5.24), da der Niveauknick ab 2022 explizit modelliert wird. Besonders bei Energieeffizienz fällt die Unterschätzung etwas geringer aus (-14.5% statt -16.6%), bleibt aber bestehen. Trotz der Verbesserung erreicht das Modell nicht die Genauigkeit des Naiv-Modells (MAE 5.10), da der geschätzte negative Trend weiterhin zu stark in die Prognose einfliesst. Der einzige Unterschied zur normalen LinReg ist, dass die negative Steigung bei der Energieeffizienz leicht abgeschwächt wird.
 
 # Fazit
 
