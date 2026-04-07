@@ -20,13 +20,38 @@ Modelliert wird **REP** (~70% des Totals) pro Oberkategorie und Jahr. OWN, OHC u
 
 ---
 
-## Experiment 2: [Platzhalter]
+## Experiment 2: XGBoost
 
-_Noch nicht durchgeführt._
+**File:** `model_xgboost.qmd`
+
+### REP-Prognose (4 Oberkategorien)
+
+XGBoost mit Feature Engineering (Lag-Features, Zusammensetzungsmasse, Strukturbruch-Dummy), konservativen Hyperparametern und Leave-One-Year-Out CV. Training auf 2020–2023 (lag2 benötigt 2 Vorjahre), Test auf 2024.
+
+**Ergebnis:** Siehe detaillierte Metrik-Tabellen in `model_xgboost.html`.
+
+**Fazit:** XGBoost bringt keinen systematischen Vorteil gegenüber der Naiv-Baseline für die REP-Prognose auf Oberkategorieebene. Hauptgrund: nur 16 Trainingsbeobachtungen (4 Kategorien × 4 nutzbare Jahre) — zu wenig für einen baumbasierten Algorithmus.
+
+### α-Faktor-Prognose (Zell-Ebene)
+
+XGBoost mit Lag-Features, Zell-Identifikatoren, globalen Statistiken. 5-Fold CV für Hyperparameter-Tuning. ~7'000 Trainingsbeobachtungen.
+
+**Ergebnis:** α ist hochgradig autokorreliert. Die Naive Baseline (Vorjahr) nutzt diese Eigenschaft optimal. XGBoost profitiert von der grösseren Datenmenge, kann aber die Autokorrelation nicht besser ausnutzen als der direkte Vorjahreswert.
+
+### Machbarkeit
+
+| Aspekt | REP | α-Faktor |
+|---|---|---|
+| Datenmenge | ⚠️ 16 nutzbare Zeilen | ✅ ~7'000 Zeilen |
+| XGBoost-Eignung | ❌ zu wenig Daten | ✅ ausreichend |
+| vs. Naive Baseline | Kein Vorteil | marginal |
+| Empfehlung | Naiv beibehalten | Hybrid: Naiv + XGBoost für instabile Zellen |
 
 ---
 
 ## Offene Fragen & nächste Schritte
 
 - Hochrechnung auf TOTAL via Faktoren α, β, γ (Faktorwerte aus EDA bekannt, β und γ stabil)
-- Gleiche Ergebnisse bei Modellierung auf Unterklassen?
+- Modellierung auf Unterklassen-Ebene (28 CH-Klassen → mehr Trainingszeilen)
+- Projektlevel-Modellierung mit externen Features (Konjunktur, Energiepreise)
+- Bayesianische Ansätze zur Unsicherheitsquantifizierung

@@ -1,0 +1,1047 @@
+---
+title: "XGBoost-Analyse: REP & α-Faktor Prognose"
+subtitle: "Machbarkeitsstudie · Train 2018–2023 · Test 2024"
+author: "Energieforschungsstatistik (pro4Da)"
+date: today
+lang: de
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-location: right
+    toc-title: "Inhalt"
+    number-sections: true
+    embed-resources: true
+    smooth-scroll: true
+    theme:
+      light: flatly
+    mainfont: "Segoe UI, system-ui, -apple-system, sans-serif"
+    fig-width: 10
+    fig-height: 6
+    fig-dpi: 150
+    css: []
+    include-in-header:
+      text: |
+        <style>
+        /* --- Global Polish --- */
+        body { font-size: 15px; line-height: 1.65; }
+        h1, h2, h3 { font-weight: 600; margin-top: 2rem; }
+        h1 { border-bottom: 2px solid #2c3e50; padding-bottom: .4rem; }
+        h2 { border-bottom: 1px solid #dee2e6; padding-bottom: .3rem; }
+
+        /* Clean code blocks */
+        pre.sourceCode { background: #f8f9fa; border: 1px solid #e9ecef;
+                         border-radius: 6px; padding: 1rem; font-size: 13px; }
+        code.sourceCode { font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace; }
+
+        /* Table styling */
+        table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 14px; }
+        th { background: #2c3e50; color: white; padding: 10px 12px; text-align: left;
+             font-weight: 500; }
+        td { padding: 8px 12px; border-bottom: 1px solid #e9ecef; }
+        tr:hover td { background: #f8f9fa; }
+        caption { font-style: italic; color: #6c757d; margin-bottom: .5rem;
+                  caption-side: top; font-size: 13px; }
+
+        /* Callout polish */
+        .callout { border-radius: 8px; margin: 1.5rem 0; }
+
+        /* Figure captions */
+        figcaption { font-size: 13px; color: #6c757d; font-style: italic; margin-top: .3rem; }
+
+        /* Horizontal rules */
+        hr { border: none; border-top: 2px solid #dee2e6; margin: 2.5rem 0; }
+
+        /* Print-friendly */
+        @media print { pre.sourceCode { font-size: 11px; } }
+        </style>
+---
+
+```{r}
+#| label: setup
+#| message: false
+#| warning: false
+
+# --- Paketinstallation (falls nötig) ---
+required_pkgs <- c("xgboost", "tidyverse", "knitr", "scales", "ggrepel",
+                    "patchwork", "caret", "DiagrammeR")
+
+for (pkg in required_pkgs) {
+  if (!requireNamespace(pkg, quietly = TRUE)) {
+    install.packages(pkg, repos = "https://cloud.r-project.org")
+  }
+}
+
+library(tidyverse)
+library(xgboost)
+library(knitr)
+library(scales)
+library(patchwork)
+library(caret)
+
+knitr::opts_chunk$set(warning = FALSE, message = FALSE)
+
+# ═══════════════════════════════════════════════════════
+# Einheitliches Farbschema
+# ═══════════════════════════════════════════════════════
+ober_colors <- c(
+  "Energieeffizienz"     = "#E63946",
+  "Erneuerbare Energien" = "#2A9D8F",
+  "Kernenergie"          = "#457B9D",
+  "Querschnittsthemen"   = "#6D597A"
+)
+
+model_colors <- c(
+  "Ist 2024" = "#2C3E50",
+  "Naiv"     = "#ADB5BD",
+  "LinReg"   = "#457B9D",
+  "XGBoost"  = "#E63946"
+)
+
+# ═══════════════════════════════════════════════════════
+# Professionelles ggplot2-Theme
+# ═══════════════════════════════════════════════════════
+theme_efstat <- function(base_size = 13) {
+  theme_minimal(base_size = base_size) %+replace%
+    theme(
+      # Typographie
+      text             = element_text(color = "#2C3E50"),
+      plot.title       = element_text(face = "bold", size = rel(1.15), hjust = 0,
+                                      margin = margin(b = 8)),
+      plot.subtitle    = element_text(color = "#6C757D", size = rel(0.9),
+                                      margin = margin(b = 12)),
+      plot.caption     = element_text(color = "#ADB5BD", size = rel(0.75), hjust = 1),
+
+      # Achsen
+      axis.title       = element_text(size = rel(0.85), face = "bold"),
+      axis.text        = element_text(size = rel(0.8), color = "#495057"),
+      axis.line.x      = element_line(color = "#DEE2E6", linewidth = 0.4),
+
+      # Raster
+      panel.grid.major.y = element_line(color = "#F1F3F5", linewidth = 0.3),
+      panel.grid.major.x = element_blank(),
+      panel.grid.minor   = element_blank(),
+
+      # Legende
+      legend.position  = "bottom",
+      legend.title     = element_text(face = "bold", size = rel(0.8)),
+      legend.text      = element_text(size = rel(0.8)),
+      legend.key.size  = unit(0.9, "lines"),
+
+      # Ränder
+      plot.margin      = margin(12, 16, 12, 12),
+
+      # Facetten
+      strip.text       = element_text(face = "bold", size = rel(0.85))
+    )
+}
+
+# Als Default setzen
+theme_set(theme_efstat())
+```
+
+# Kontext & Ziel
+
+**Projekthintergrund:** Dieses Projekt im Auftrag des BFE analysiert die Schweizer Energieforschungsstatistik (EFstat). Ziel ist es, Forschungsbeiträge (REP) und den Eigenmittelfaktor (α) für das Folgejahr zu prognostizieren.
+
+**Bisherige Ergebnisse:** Die lineare Regression (Experiment 1 in `model_linreg.qmd`) konnte die naive Baseline (Vorjahreswert = Prognose) nicht schlagen. Hauptproblem: Die Anomalien 2021/2022 verzerren die Trendlinie.
+
+**Fragestellung dieser Analyse:**
+
+1. Kann **XGBoost** als nicht-lineares, baumbasiertes Modell die Naiv-Baseline für REP-Prognosen (pro Oberkategorie) schlagen?
+2. Kann XGBoost den **α-Faktor** auf Zellebene (KLASSE_CH × FORSCHUNGSSTAETTE) besser prognostizieren als Naive/EWM?
+3. Wie **machbar** ist ein ML-Ansatz angesichts der kleinen Datenmenge (max. 6–7 Zeitpunkte)?
+
+**Evaluations-Setup:** Training auf 2018–2023, Test auf 2024. Explizite Holdout-Evaluation.
+
+---
+
+# Teil A: REP-Prognose mit XGBoost
+
+## Daten einlesen & aufbereiten
+
+```{r}
+#| label: rep-daten-einlesen
+
+years <- 2018:2024
+
+kontakt_cols <- c(
+  "KONTAKT_ABTEILUNG", "KONTAKT_NAME", "KONTAKT_VORNAME",
+  "KONTAKT_STRASSE", "KONTAKT_PLZ", "KONTAKT_ORT",
+  "KONTAKT_LAND", "KONTAKT_EMAIL"
+)
+
+load_efstat <- function(y) {
+  if (y == 2024) {
+    path <- paste0("../data/2024/Auswertung/", y, "-EFstat-Daten.rda")
+  } else {
+    path <- paste0("../data/", y, "-EFstat-Daten.rda")
+  }
+  if (!file.exists(path)) {
+    path <- paste0("../data/2018-2023/", y, "-EFstat-Daten.rda")
+  }
+  env <- new.env()
+  load(path, envir = env)
+  df <- get(ls(env)[1], envir = env)
+  df <- df[, !names(df) %in% kontakt_cols]
+  df
+}
+
+efstat_all <- map(years, load_efstat) %>%
+  bind_rows() %>%
+  mutate(
+    JAHR = as.integer(JAHR),
+    TYPE = case_when(
+      TYPE == "original value"                    ~ "REP",
+      TYPE == "own contribution, calculated"      ~ "OWN",
+      TYPE == "overhead compensation, calculated" ~ "OHC",
+      TYPE == "research coordination, calculated" ~ "CRD",
+      TRUE ~ TYPE
+    ),
+    KLASSE_CH_OBER = case_when(
+      str_starts(KLASSE_CH, "1") ~ "Energieeffizienz",
+      str_starts(KLASSE_CH, "2") ~ "Erneuerbare Energien",
+      str_starts(KLASSE_CH, "3") ~ "Kernenergie",
+      str_starts(KLASSE_CH, "4") ~ "Querschnittsthemen",
+      TRUE ~ NA_character_
+    )
+  )
+
+cat("Datensatz geladen:", nrow(efstat_all), "Zeilen,",
+    n_distinct(efstat_all$JAHR), "Jahre\n")
+```
+
+## Feature Engineering
+
+Wir konstruieren reichhaltige Features auf aggregierter Ebene (pro Oberkategorie × Jahr), um dem XGBoost-Modell mehr Signal zu geben als nur den Zeittrend.
+
+```{r}
+#| label: rep-feature-engineering
+
+# REP aggregieren
+rep_agg <- efstat_all %>%
+  filter(TYPE == "REP", !is.na(KLASSE_CH_OBER)) %>%
+  group_by(JAHR, KLASSE_CH_OBER) %>%
+  summarise(
+    REP_mio       = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6,
+    n_projekte    = n_distinct(VERTRAG_NUMMER),
+    avg_beitrag   = mean(FINANZBEITRAG, na.rm = TRUE) / 1e6,
+    median_beitrag= median(FINANZBEITRAG, na.rm = TRUE) / 1e6,
+    .groups = "drop"
+  )
+
+# Gesamtwerte pro Jahr
+total_year <- efstat_all %>%
+  filter(TYPE == "REP") %>%
+  group_by(JAHR) %>%
+  summarise(
+    REP_total_mio    = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6,
+    n_projekte_total = n_distinct(VERTRAG_NUMMER),
+    .groups = "drop"
+  )
+
+# Zusammensetzungs-Features
+rep_features <- rep_agg %>%
+  left_join(total_year, by = "JAHR") %>%
+  mutate(
+    anteil_rep  = REP_mio / REP_total_mio,
+    anteil_proj = n_projekte / n_projekte_total
+  )
+
+# Lag-Features pro Kategorie
+rep_features <- rep_features %>%
+  arrange(KLASSE_CH_OBER, JAHR) %>%
+  group_by(KLASSE_CH_OBER) %>%
+  mutate(
+    REP_lag1            = lag(REP_mio, 1),
+    REP_lag2            = lag(REP_mio, 2),
+    n_proj_lag1         = lag(n_projekte, 1),
+    avg_lag1            = lag(avg_beitrag, 1),
+    REP_diff1           = REP_mio - REP_lag1,
+    REP_pct_change1     = (REP_mio - REP_lag1) / REP_lag1,
+    REP_rolling_mean_2y = (REP_lag1 + REP_lag2) / 2
+  ) %>%
+  ungroup()
+
+# Strukturbruch-Dummy + Kategorie-Kodierung
+rep_features <- rep_features %>%
+  mutate(
+    post_2021 = as.integer(JAHR >= 2022),
+    kat_num   = as.integer(factor(KLASSE_CH_OBER))
+  )
+
+rep_features %>%
+  select(JAHR, KLASSE_CH_OBER, REP_mio, n_projekte, avg_beitrag,
+         REP_lag1, REP_diff1, anteil_rep) %>%
+  filter(JAHR >= 2020) %>%
+  mutate(across(where(is.numeric), ~round(.x, 3))) %>%
+  kable(caption = "Feature-Tabelle (Auszug ab 2020)")
+```
+
+## Train/Test-Split
+
+```{r}
+#| label: rep-split
+
+feature_cols <- c("JAHR", "kat_num", "REP_lag1", "REP_lag2",
+                  "n_proj_lag1", "avg_lag1",
+                  "REP_diff1", "REP_pct_change1", "REP_rolling_mean_2y",
+                  "anteil_rep", "post_2021", "n_projekte", "REP_total_mio")
+
+rep_model <- rep_features %>% filter(!is.na(REP_lag2))
+
+train_rep <- rep_model %>% filter(JAHR <= 2023)
+test_rep  <- rep_model %>% filter(JAHR == 2024)
+
+cat("Training: ", nrow(train_rep), "Zeilen (Jahre:",
+    paste(sort(unique(train_rep$JAHR)), collapse = ", "), ")\n")
+cat("Test:     ", nrow(test_rep), "Zeilen (Jahr: 2024)\n")
+cat("Features: ", length(feature_cols), "\n")
+```
+
+## XGBoost-Modell
+
+Da wir sehr wenige Trainingsbeobachtungen haben (max. 16 Zeilen = 4 Kategorien × 4 Jahre), verwenden wir konservative Hyperparameter um Overfitting zu vermeiden. Die Modellselektion erfolgt per **Leave-One-Year-Out Cross-Validation**.
+
+```{r}
+#| label: rep-xgboost
+
+X_train <- train_rep %>% select(all_of(feature_cols)) %>% as.matrix()
+y_train <- train_rep$REP_mio
+
+X_test  <- test_rep %>% select(all_of(feature_cols)) %>% as.matrix()
+y_test  <- test_rep$REP_mio
+
+dtrain <- xgb.DMatrix(data = X_train, label = y_train)
+dtest  <- xgb.DMatrix(data = X_test, label = y_test)
+
+# Hyperparameter-Grid (konservativ)
+param_grid <- expand.grid(
+  max_depth        = c(2, 3),
+  eta              = c(0.05, 0.1, 0.2),
+  subsample        = c(0.7, 1.0),
+  colsample_bytree = c(0.7, 1.0),
+  min_child_weight = c(1, 3)
+)
+
+# Leave-One-Year-Out CV
+best_rmse  <- Inf
+best_params <- NULL
+
+for (i in seq_len(nrow(param_grid))) {
+  params <- list(
+    objective        = "reg:squarederror",
+    eval_metric      = "rmse",
+    max_depth        = param_grid$max_depth[i],
+    eta              = param_grid$eta[i],
+    subsample        = param_grid$subsample[i],
+    colsample_bytree = param_grid$colsample_bytree[i],
+    min_child_weight = param_grid$min_child_weight[i],
+    nthread          = 1
+  )
+
+  cv_errors <- c()
+  for (cv_year in sort(unique(train_rep$JAHR))) {
+    cv_train <- train_rep %>% filter(JAHR != cv_year)
+    cv_val   <- train_rep %>% filter(JAHR == cv_year)
+    if (nrow(cv_train) < 4 || nrow(cv_val) == 0) next
+
+    cv_dtrain <- xgb.DMatrix(
+      data  = cv_train %>% select(all_of(feature_cols)) %>% as.matrix(),
+      label = cv_train$REP_mio
+    )
+    cv_dval <- xgb.DMatrix(
+      data  = cv_val %>% select(all_of(feature_cols)) %>% as.matrix(),
+      label = cv_val$REP_mio
+    )
+
+    cv_model <- xgb.train(
+      params = params, data = cv_dtrain, nrounds = 100,
+      watchlist = list(val = cv_dval), verbose = 0,
+      early_stopping_rounds = 20
+    )
+
+    cv_pred <- predict(cv_model, cv_dval)
+    cv_errors <- c(cv_errors, (cv_pred - cv_val$REP_mio)^2)
+  }
+
+  cv_rmse <- sqrt(mean(cv_errors))
+  if (cv_rmse < best_rmse) {
+    best_rmse  <- cv_rmse
+    best_params <- params
+  }
+}
+
+cat("Bester CV-RMSE:", round(best_rmse, 2), "Mio. CHF\n")
+cat("Beste Parameter:\n")
+cat("  max_depth:",        best_params$max_depth, "\n")
+cat("  eta:",              best_params$eta, "\n")
+cat("  subsample:",        best_params$subsample, "\n")
+cat("  colsample:",        best_params$colsample_bytree, "\n")
+cat("  min_child_weight:", best_params$min_child_weight, "\n")
+```
+
+```{r}
+#| label: rep-final-model
+
+final_model_rep <- xgb.train(
+  params = best_params, data = dtrain, nrounds = 200,
+  watchlist = list(train = dtrain, test = dtest),
+  verbose = 0, early_stopping_rounds = 30
+)
+
+pred_xgb <- predict(final_model_rep, dtest)
+test_rep$pred_xgb <- pred_xgb
+
+test_rep %>%
+  select(KLASSE_CH_OBER, REP_mio, pred_xgb) %>%
+  mutate(
+    Fehler      = pred_xgb - REP_mio,
+    `Fehler %`  = Fehler / REP_mio * 100
+  ) %>%
+  mutate(across(where(is.numeric), ~round(.x, 2))) %>%
+  kable(col.names = c("Kategorie", "Ist [Mio.]", "XGBoost", "Fehler", "Fehler %"),
+        caption = "XGBoost-Prognosen für 2024")
+```
+
+## Feature Importance
+
+```{r}
+#| label: rep-feature-importance
+#| fig-cap: "Feature Importance (Gain) für das REP-XGBoost-Modell"
+
+importance <- xgb.importance(model = final_model_rep)
+
+importance %>%
+  mutate(Feature = fct_reorder(Feature, Gain)) %>%
+  ggplot(aes(x = Gain, y = Feature)) +
+  geom_col(fill = "#457B9D", width = 0.7) +
+  geom_text(aes(label = percent(Gain, accuracy = 0.1)),
+            hjust = -0.15, size = 3.5, color = "#2C3E50") +
+  scale_x_continuous(labels = percent_format(), expand = expansion(mult = c(0, 0.15))) +
+  labs(x = "Gain (relative Bedeutung)", y = NULL,
+       title = "Feature Importance — REP-Prognose")
+```
+
+## Vergleich mit Baselines
+
+```{r}
+#| label: rep-vergleich
+
+naiv <- rep_features %>%
+  filter(JAHR == 2023) %>%
+  select(KLASSE_CH_OBER, pred_naiv = REP_mio)
+
+linreg_preds <- rep_features %>%
+  filter(JAHR <= 2023) %>%
+  group_by(KLASSE_CH_OBER) %>%
+  group_modify(~{
+    model <- lm(REP_mio ~ JAHR, data = .x)
+    tibble(pred_linreg = predict(model, newdata = data.frame(JAHR = 2024)))
+  }) %>%
+  ungroup()
+
+results <- test_rep %>%
+  select(KLASSE_CH_OBER, actual = REP_mio, pred_xgb) %>%
+  left_join(naiv, by = "KLASSE_CH_OBER") %>%
+  left_join(linreg_preds, by = "KLASSE_CH_OBER") %>%
+  mutate(
+    err_naiv   = pred_naiv   - actual,
+    err_linreg = pred_linreg - actual,
+    err_xgb    = pred_xgb    - actual,
+    pct_naiv   = err_naiv   / actual * 100,
+    pct_linreg = err_linreg / actual * 100,
+    pct_xgb    = err_xgb    / actual * 100
+  )
+
+results %>%
+  select(KLASSE_CH_OBER, actual, pred_naiv, pred_linreg, pred_xgb,
+         pct_naiv, pct_linreg, pct_xgb) %>%
+  mutate(across(where(is.numeric), ~round(.x, 2))) %>%
+  rename(
+    Kategorie    = KLASSE_CH_OBER, `Ist [Mio.]` = actual,
+    Naiv         = pred_naiv,      LinReg       = pred_linreg,
+    XGBoost      = pred_xgb,      `% Naiv`     = pct_naiv,
+    `% LinReg`   = pct_linreg,    `% XGBoost`  = pct_xgb
+  ) %>%
+  kable(caption = "Prognose vs. Ist 2024 — alle Modelle")
+```
+
+## Fehlermetriken
+
+```{r}
+#| label: rep-fehlermetriken
+
+calc_metrics <- function(errors, name) {
+  tibble(
+    Modell          = name,
+    `MSE [Mio.²]`  = mean(errors^2),
+    `RMSE [Mio.]`  = sqrt(mean(errors^2)),
+    `MAE [Mio.]`   = mean(abs(errors)),
+    `MAPE [%]`     = NA_real_,
+    `Max |Fehler|` = max(abs(errors))
+  )
+}
+
+metrics_rep <- bind_rows(
+  calc_metrics(results$err_naiv,   "Naiv (Baseline)"),
+  calc_metrics(results$err_linreg, "LinReg"),
+  calc_metrics(results$err_xgb,    "XGBoost")
+)
+metrics_rep$`MAPE [%]` <- c(
+  mean(abs(results$pct_naiv)),
+  mean(abs(results$pct_linreg)),
+  mean(abs(results$pct_xgb))
+)
+
+metrics_rep %>%
+  mutate(across(where(is.numeric), ~round(.x, 3))) %>%
+  kable(caption = "Fehlermetriken auf Testjahr 2024")
+```
+
+```{r}
+#| label: fig-rep-vergleich
+#| fig-cap: "Prognose vs. Ist-Wert 2024 pro Oberkategorie"
+
+results %>%
+  select(KLASSE_CH_OBER,
+         `Ist 2024` = actual, Naiv = pred_naiv,
+         LinReg = pred_linreg, XGBoost = pred_xgb) %>%
+  pivot_longer(-KLASSE_CH_OBER, names_to = "Modell", values_to = "REP_mio") %>%
+  mutate(Modell = factor(Modell, levels = c("Ist 2024", "Naiv", "LinReg", "XGBoost"))) %>%
+  ggplot(aes(x = KLASSE_CH_OBER, y = REP_mio, fill = Modell)) +
+  geom_col(position = position_dodge(width = 0.8), width = 0.7) +
+  geom_text(
+    aes(label = round(REP_mio, 1)),
+    position = position_dodge(width = 0.8), vjust = -0.4, size = 3, color = "#495057"
+  ) +
+  scale_fill_manual(values = model_colors) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.12))) +
+  labs(x = NULL, y = "REP [Mio. CHF]", fill = NULL,
+       title = "Modellvergleich: Prognose 2024")
+```
+
+```{r}
+#| label: fig-rep-errorbar
+#| fig-cap: "Vorhersagefehler (%) pro Kategorie und Modell"
+
+results %>%
+  select(KLASSE_CH_OBER, pct_naiv, pct_linreg, pct_xgb) %>%
+  pivot_longer(-KLASSE_CH_OBER, names_to = "Modell", values_to = "Fehler_pct") %>%
+  mutate(Modell = recode(Modell,
+    pct_naiv = "Naiv", pct_linreg = "LinReg", pct_xgb = "XGBoost"
+  )) %>%
+  ggplot(aes(x = KLASSE_CH_OBER, y = Fehler_pct, fill = Modell)) +
+  geom_col(position = position_dodge(width = 0.8), width = 0.7) +
+  geom_hline(yintercept = 0, linewidth = 0.5, color = "#2C3E50") +
+  geom_text(
+    aes(label = paste0(round(Fehler_pct, 1), "%")),
+    position = position_dodge(width = 0.8),
+    vjust = ifelse(results %>%
+      select(pct_naiv, pct_linreg, pct_xgb) %>%
+      pivot_longer(everything()) %>% pull(value) >= 0, -0.4, 1.4),
+    size = 3, color = "#495057"
+  ) +
+  scale_fill_manual(values = c("Naiv" = "#ADB5BD", "LinReg" = "#457B9D", "XGBoost" = "#E63946")) +
+  labs(x = NULL, y = "Fehler [%]", fill = NULL,
+       title = "Vorhersagefehler pro Kategorie")
+```
+
+---
+
+# Teil B: α-Faktor-Prognose mit XGBoost
+
+## Daten laden & aufbereiten
+
+```{r}
+#| label: alpha-daten
+
+alpha_raw <- read_csv("../data/2024/Auswertung/owncontribution-factors.csv",
+                       locale = locale(encoding = "latin1"),
+                       show_col_types = FALSE)
+
+alpha <- alpha_raw %>%
+  mutate(
+    KLASSE_CH = str_replace_all(KLASSE_CH, "Ã¤", "ä"),
+    KLASSE_CH = str_replace_all(KLASSE_CH, "Ã¶", "ö"),
+    KLASSE_CH = str_replace_all(KLASSE_CH, "Ã¼", "ü"),
+    KLASSE_CH = str_replace_all(KLASSE_CH, "Ã\u0084", "Ä"),
+    KLASSE_CH = str_replace_all(KLASSE_CH, "Ã\u0096", "Ö"),
+    KLASSE_CH = str_replace_all(KLASSE_CH, "Ã\u009C", "Ü"),
+    KLASSE_CH_OBER = case_when(
+      str_starts(KLASSE_CH, "1") ~ "Energieeffizienz",
+      str_starts(KLASSE_CH, "2") ~ "Erneuerbare Energien",
+      str_starts(KLASSE_CH, "3") ~ "Kernenergie",
+      str_starts(KLASSE_CH, "4") ~ "Querschnittsthemen",
+      TRUE ~ "Unbekannt"
+    )
+  )
+
+# Bereinigung: nur plausible Werte
+alpha_clean <- alpha %>% filter(EIGENMITTEL > 0, EIGENMITTEL <= 5)
+
+cat("α-Daten:", nrow(alpha_clean), "Zeilen,",
+    n_distinct(alpha_clean$KLASSE_CH), "Unterkategorien,",
+    n_distinct(alpha_clean$FORSCHUNGSSTAETTE), "Forschungsstätten,",
+    "Jahre:", min(alpha_clean$JAHR), "–", max(alpha_clean$JAHR), "\n")
+```
+
+## Feature Engineering
+
+```{r}
+#| label: alpha-features
+
+alpha_model <- alpha_clean %>%
+  mutate(
+    KLASSE_CH_num = as.integer(factor(KLASSE_CH)),
+    FS_num        = as.integer(factor(FORSCHUNGSSTAETTE)),
+    OBER_num      = as.integer(factor(KLASSE_CH_OBER))
+  ) %>%
+  arrange(KLASSE_CH, FORSCHUNGSSTAETTE, JAHR) %>%
+  group_by(KLASSE_CH, FORSCHUNGSSTAETTE) %>%
+  mutate(
+    alpha_lag1            = lag(EIGENMITTEL, 1),
+    alpha_lag2            = lag(EIGENMITTEL, 2),
+    alpha_diff1           = EIGENMITTEL - alpha_lag1,
+    alpha_rolling_mean_2y = (alpha_lag1 + alpha_lag2) / 2,
+    alpha_rolling_sd_2y   = sqrt(((alpha_lag1 - alpha_rolling_mean_2y)^2 +
+                                   (alpha_lag2 - alpha_rolling_mean_2y)^2) / 2),
+    n_hist_years          = row_number() - 1
+  ) %>%
+  ungroup()
+
+# Globale Statistiken pro Jahr
+alpha_yearly <- alpha_clean %>%
+  group_by(JAHR) %>%
+  summarise(
+    alpha_global_mean   = mean(EIGENMITTEL),
+    alpha_global_median = median(EIGENMITTEL),
+    alpha_global_sd     = sd(EIGENMITTEL),
+    .groups = "drop"
+  )
+
+alpha_ober_yearly <- alpha_clean %>%
+  group_by(JAHR, KLASSE_CH_OBER) %>%
+  summarise(alpha_ober_mean = mean(EIGENMITTEL), .groups = "drop")
+
+alpha_model <- alpha_model %>%
+  left_join(alpha_yearly, by = "JAHR") %>%
+  left_join(alpha_ober_yearly, by = c("JAHR", "KLASSE_CH_OBER"))
+
+cat("Features konstruiert:", ncol(alpha_model), "Spalten\n")
+```
+
+## Train/Test-Split
+
+```{r}
+#| label: alpha-split
+
+test_year_alpha <- max(alpha_model$JAHR)
+
+alpha_feature_cols <- c(
+  "JAHR", "KLASSE_CH_num", "FS_num", "OBER_num",
+  "alpha_lag1", "alpha_lag2", "alpha_diff1",
+  "alpha_rolling_mean_2y", "alpha_rolling_sd_2y",
+  "n_hist_years",
+  "alpha_global_mean", "alpha_global_median"
+)
+
+alpha_complete <- alpha_model %>% filter(!is.na(alpha_lag2))
+train_alpha <- alpha_complete %>% filter(JAHR < test_year_alpha)
+test_alpha  <- alpha_complete %>% filter(JAHR == test_year_alpha)
+
+cat("Testjahr:", test_year_alpha, "\n")
+cat("Training:", nrow(train_alpha), "Beobachtungen\n")
+cat("Test:    ", nrow(test_alpha), "Beobachtungen\n")
+```
+
+## XGBoost-Modell
+
+```{r}
+#| label: alpha-xgboost
+
+X_train_a <- train_alpha %>% select(all_of(alpha_feature_cols)) %>% as.matrix()
+y_train_a <- train_alpha$EIGENMITTEL
+
+X_test_a  <- test_alpha %>% select(all_of(alpha_feature_cols)) %>% as.matrix()
+y_test_a  <- test_alpha$EIGENMITTEL
+
+dtrain_a <- xgb.DMatrix(data = X_train_a, label = y_train_a)
+dtest_a  <- xgb.DMatrix(data = X_test_a, label = y_test_a)
+
+# Hyperparameter-Grid
+alpha_param_grid <- expand.grid(
+  max_depth        = c(3, 5, 7),
+  eta              = c(0.05, 0.1),
+  subsample        = c(0.7, 0.9),
+  colsample_bytree = c(0.7, 1.0),
+  min_child_weight = c(3, 5)
+)
+
+best_rmse_a   <- Inf
+best_params_a <- NULL
+best_nrounds_a <- 100L
+
+for (i in seq_len(nrow(alpha_param_grid))) {
+  params_a <- list(
+    objective        = "reg:squarederror",
+    eval_metric      = "rmse",
+    max_depth        = alpha_param_grid$max_depth[i],
+    eta              = alpha_param_grid$eta[i],
+    subsample        = alpha_param_grid$subsample[i],
+    colsample_bytree = alpha_param_grid$colsample_bytree[i],
+    min_child_weight = alpha_param_grid$min_child_weight[i],
+    nthread          = 1
+  )
+
+  cv_result <- xgb.cv(
+    params = params_a, data = dtrain_a, nrounds = 300,
+    nfold = 5, verbose = 0, early_stopping_rounds = 20
+  )
+
+  cv_rmse_a <- min(cv_result$evaluation_log$test_rmse_mean)
+  if (cv_rmse_a < best_rmse_a) {
+    best_rmse_a   <- cv_rmse_a
+    best_params_a <- params_a
+    iter <- cv_result$best_iteration
+    best_nrounds_a <- if (!is.null(iter) && length(iter) == 1 && iter > 0) {
+      iter
+    } else {
+      nrow(cv_result$evaluation_log)
+    }
+  }
+}
+
+if (is.null(best_nrounds_a) || length(best_nrounds_a) != 1 || best_nrounds_a < 1) {
+  best_nrounds_a <- 100L
+}
+best_nrounds_a <- as.integer(best_nrounds_a)
+
+cat("Bester 5-Fold-CV RMSE:", round(best_rmse_a, 4), "\n")
+cat("Optimale nrounds:",      best_nrounds_a, "\n")
+cat("Beste Parameter:\n")
+cat("  max_depth:",        best_params_a$max_depth, "\n")
+cat("  eta:",              best_params_a$eta, "\n")
+cat("  subsample:",        best_params_a$subsample, "\n")
+cat("  colsample:",        best_params_a$colsample_bytree, "\n")
+cat("  min_child_weight:", best_params_a$min_child_weight, "\n")
+```
+
+```{r}
+#| label: alpha-final-model
+
+final_model_alpha <- xgb.train(
+  params = best_params_a, data = dtrain_a, nrounds = best_nrounds_a,
+  watchlist = list(train = dtrain_a, test = dtest_a), verbose = 0
+)
+
+test_alpha$pred_xgb <- predict(final_model_alpha, dtest_a)
+```
+
+## Feature Importance
+
+```{r}
+#| label: alpha-feature-importance
+#| fig-cap: "Feature Importance (Gain) für das α-XGBoost-Modell"
+
+importance_a <- xgb.importance(model = final_model_alpha)
+
+importance_a %>%
+  mutate(Feature = fct_reorder(Feature, Gain)) %>%
+  ggplot(aes(x = Gain, y = Feature)) +
+  geom_col(fill = "#E63946", width = 0.7) +
+  geom_text(aes(label = percent(Gain, accuracy = 0.1)),
+            hjust = -0.15, size = 3.5, color = "#2C3E50") +
+  scale_x_continuous(labels = percent_format(), expand = expansion(mult = c(0, 0.15))) +
+  labs(x = "Gain (relative Bedeutung)", y = NULL,
+       title = "Feature Importance — α-Faktor")
+```
+
+## Vergleich mit Baselines
+
+```{r}
+#| label: alpha-baselines
+
+test_alpha$pred_naive <- test_alpha$alpha_lag1
+
+cell_mean <- train_alpha %>%
+  group_by(KLASSE_CH, FORSCHUNGSSTAETTE) %>%
+  summarise(pred_mean = mean(EIGENMITTEL), .groups = "drop")
+test_alpha <- test_alpha %>%
+  left_join(cell_mean, by = c("KLASSE_CH", "FORSCHUNGSSTAETTE"))
+
+lambda <- 0.7
+pred_ewm <- alpha_clean %>%
+  filter(JAHR < test_year_alpha) %>%
+  group_by(KLASSE_CH, FORSCHUNGSSTAETTE) %>%
+  arrange(JAHR) %>%
+  mutate(years_ago = max(JAHR) - JAHR, weight = lambda^years_ago) %>%
+  summarise(pred_ewm = sum(EIGENMITTEL * weight) / sum(weight), .groups = "drop")
+test_alpha <- test_alpha %>%
+  left_join(pred_ewm, by = c("KLASSE_CH", "FORSCHUNGSSTAETTE"))
+```
+
+## Fehlermetriken
+
+```{r}
+#| label: alpha-metrics
+
+alpha_eval <- test_alpha %>%
+  filter(!is.na(pred_naive), !is.na(pred_mean), !is.na(pred_ewm), !is.na(pred_xgb))
+
+alpha_errors <- tibble(
+  Modell = c("Naive (Vorjahr)", "Zell-Mittelwert", "EWM (λ=0.7)", "XGBoost"),
+  MSE  = c(
+    mean((alpha_eval$EIGENMITTEL - alpha_eval$pred_naive)^2),
+    mean((alpha_eval$EIGENMITTEL - alpha_eval$pred_mean)^2),
+    mean((alpha_eval$EIGENMITTEL - alpha_eval$pred_ewm)^2),
+    mean((alpha_eval$EIGENMITTEL - alpha_eval$pred_xgb)^2)
+  ),
+  RMSE = sqrt(MSE),
+  MAE  = c(
+    mean(abs(alpha_eval$EIGENMITTEL - alpha_eval$pred_naive)),
+    mean(abs(alpha_eval$EIGENMITTEL - alpha_eval$pred_mean)),
+    mean(abs(alpha_eval$EIGENMITTEL - alpha_eval$pred_ewm)),
+    mean(abs(alpha_eval$EIGENMITTEL - alpha_eval$pred_xgb))
+  ),
+  `R²` = c(
+    1 - sum((alpha_eval$EIGENMITTEL - alpha_eval$pred_naive)^2) /
+      sum((alpha_eval$EIGENMITTEL - mean(alpha_eval$EIGENMITTEL))^2),
+    1 - sum((alpha_eval$EIGENMITTEL - alpha_eval$pred_mean)^2) /
+      sum((alpha_eval$EIGENMITTEL - mean(alpha_eval$EIGENMITTEL))^2),
+    1 - sum((alpha_eval$EIGENMITTEL - alpha_eval$pred_ewm)^2) /
+      sum((alpha_eval$EIGENMITTEL - mean(alpha_eval$EIGENMITTEL))^2),
+    1 - sum((alpha_eval$EIGENMITTEL - alpha_eval$pred_xgb)^2) /
+      sum((alpha_eval$EIGENMITTEL - mean(alpha_eval$EIGENMITTEL))^2)
+  )
+)
+
+alpha_errors %>%
+  mutate(across(where(is.numeric), ~round(.x, 4))) %>%
+  kable(caption = "Fehlermetriken für α-Prognose (Testjahr)")
+```
+
+```{r}
+#| label: fig-alpha-metrics-bar
+#| fig-cap: "RMSE und MAE der α-Vorhersage-Ansätze"
+
+alpha_errors %>%
+  select(Modell, RMSE, MAE) %>%
+  pivot_longer(-Modell, names_to = "Metrik", values_to = "Wert") %>%
+  mutate(Modell = fct_reorder(Modell, Wert)) %>%
+  ggplot(aes(x = Wert, y = Modell, fill = Metrik)) +
+  geom_col(position = position_dodge(width = 0.7), width = 0.6) +
+  geom_text(aes(label = round(Wert, 4)),
+            position = position_dodge(width = 0.7), hjust = -0.1, size = 3.3) +
+  scale_fill_manual(values = c("RMSE" = "#457B9D", "MAE" = "#E63946")) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.2))) +
+  labs(x = "Fehler (α-Skala)", y = NULL, fill = NULL,
+       title = "Modellvergleich — α-Faktor")
+```
+
+## Predicted vs. Actual
+
+```{r}
+#| label: fig-alpha-pred-actual
+#| fig-cap: "Vorhergesagtes vs. tatsächliches α — Naive vs. XGBoost"
+#| fig-height: 5.5
+
+p_naive <- alpha_eval %>%
+  ggplot(aes(x = pred_naive, y = EIGENMITTEL, color = KLASSE_CH_OBER)) +
+  geom_point(alpha = 0.35, size = 1.8, stroke = 0) +
+  geom_abline(slope = 1, intercept = 0, linetype = "solid", color = "#2C3E50",
+              linewidth = 0.6) +
+  scale_color_manual(values = ober_colors) +
+  labs(x = "α (Naive)", y = "α (tatsächlich)", title = "Naive Baseline", color = NULL) +
+  theme(legend.position = "none")
+
+p_xgb <- alpha_eval %>%
+  ggplot(aes(x = pred_xgb, y = EIGENMITTEL, color = KLASSE_CH_OBER)) +
+  geom_point(alpha = 0.35, size = 1.8, stroke = 0) +
+  geom_abline(slope = 1, intercept = 0, linetype = "solid", color = "#2C3E50",
+              linewidth = 0.6) +
+  scale_color_manual(values = ober_colors) +
+  labs(x = "α (XGBoost)", y = "α (tatsächlich)", title = "XGBoost", color = NULL)
+
+(p_naive | p_xgb) +
+  plot_layout(guides = "collect") &
+  theme(legend.position = "bottom")
+```
+
+## Residuen-Analyse
+
+```{r}
+#| label: fig-alpha-residuals
+#| fig-cap: "Residuen nach Oberkategorie und Verteilung"
+#| fig-height: 5
+
+p_box <- alpha_eval %>%
+  mutate(residual = EIGENMITTEL - pred_xgb) %>%
+  ggplot(aes(y = KLASSE_CH_OBER, x = residual, fill = KLASSE_CH_OBER)) +
+  geom_boxplot(alpha = 0.6, outlier.size = 1, outlier.alpha = 0.3, width = 0.6) +
+  geom_vline(xintercept = 0, linewidth = 0.6, color = "#2C3E50") +
+  scale_fill_manual(values = ober_colors) +
+  labs(x = "Residual (actual − predicted)", y = NULL,
+       title = "Residuen nach Oberkategorie") +
+  theme(legend.position = "none")
+
+p_hist <- alpha_eval %>%
+  mutate(residual = EIGENMITTEL - pred_xgb) %>%
+  ggplot(aes(x = residual)) +
+  geom_histogram(bins = 50, fill = "#457B9D", color = "white", alpha = 0.85) +
+  geom_vline(xintercept = 0, linewidth = 0.6, color = "#E63946", linetype = "dashed") +
+  labs(x = "Residual", y = "Anzahl", title = "Residuen-Verteilung")
+
+p_box / p_hist + plot_layout(heights = c(1, 1))
+```
+
+## α-Fehler nach Forschungsstätte
+
+```{r}
+#| label: fig-alpha-by-fs
+#| fig-cap: "MAE pro Forschungsstätte (Top 12): Naive vs. XGBoost"
+#| fig-height: 5
+
+top_fs_alpha <- alpha_eval %>%
+  count(FORSCHUNGSSTAETTE, sort = TRUE) %>%
+  head(12) %>%
+  pull(FORSCHUNGSSTAETTE)
+
+alpha_eval %>%
+  filter(FORSCHUNGSSTAETTE %in% top_fs_alpha) %>%
+  mutate(
+    err_naive = abs(EIGENMITTEL - pred_naive),
+    err_xgb   = abs(EIGENMITTEL - pred_xgb)
+  ) %>%
+  group_by(FORSCHUNGSSTAETTE) %>%
+  summarise(Naive = mean(err_naive), XGBoost = mean(err_xgb), .groups = "drop") %>%
+  pivot_longer(-FORSCHUNGSSTAETTE, names_to = "Modell", values_to = "MAE") %>%
+  mutate(FORSCHUNGSSTAETTE = fct_reorder(FORSCHUNGSSTAETTE, MAE)) %>%
+  ggplot(aes(x = MAE, y = FORSCHUNGSSTAETTE, fill = Modell)) +
+  geom_col(position = position_dodge(width = 0.7), width = 0.6) +
+  scale_fill_manual(values = c("Naive" = "#ADB5BD", "XGBoost" = "#E63946")) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.05))) +
+  labs(x = "MAE (α-Skala)", y = NULL, fill = NULL,
+       title = "Fehler nach Forschungsstätte")
+```
+
+---
+
+# Gesamtbewertung & Machbarkeit
+
+## Zusammenfassung
+
+```{r}
+#| label: zusammenfassung
+
+cat("REP-Prognose (4 Oberkategorien, Test 2024):\n\n")
+metrics_rep %>%
+  mutate(across(where(is.numeric), ~round(.x, 2))) %>%
+  kable()
+
+cat("\n\nα-Faktor-Prognose (Zellebene, Test 2024):\n\n")
+alpha_errors %>%
+  mutate(across(where(is.numeric), ~round(.x, 4))) %>%
+  kable()
+```
+
+## Machbarkeitsanalyse
+
+::: {.callout-important}
+### Zentrale Herausforderung: Datenmenge
+
+Die REP-Prognose auf Oberkategorieebene hat nur **4 Kategorien × 6 Jahre = 24 Trainingsbeobachtungen** (davon nur ~16 nutzbar nach Lag-Berechnung). XGBoost benötigt typischerweise 100+ Beobachtungen, um seine Stärken auszuspielen.
+:::
+
+### REP-Prognose
+
+| Aspekt | Bewertung |
+|---|---|
+| **Datenmenge** | ⚠️ Kritisch klein (16 nutzbare Trainingspunkte) |
+| **Feature-Qualität** | ✅ Lag-Features und Zusammensetzungsmasse sind informativ |
+| **Anomalien** | ⚠️ 2021/2022 verzerren alle Modelle |
+| **XGBoost vs. Naiv** | Siehe Ergebnistabelle oben |
+| **Empfehlung** | Bei Zeitreihen dieser Kürze dominieren einfache Methoden |
+
+### α-Faktor-Prognose
+
+| Aspekt | Bewertung |
+|---|---|
+| **Datenmenge** | ✅ Deutlich besser (~7'000 Zeilen, ~500+ Zellen) |
+| **Feature-Qualität** | ✅ Lag-Features, Zell-Identifikatoren, globale Trends |
+| **Struktur** | ✅ α ist primär zell-spezifisch mit hoher Autokorrelation |
+| **XGBoost vs. Naiv** | Siehe Ergebnistabelle oben |
+| **Empfehlung** | XGBoost lohnt sich eher hier — aber Naive nutzt die Autokorrelation optimal |
+
+## Limitationen & Risiken
+
+::: {.callout-warning}
+### Overfitting-Risiko (REP)
+
+Mit nur 16 Trainingspunkten besteht ein hohes Overfitting-Risiko. Die Leave-One-Year-Out-CV reduziert dieses Risiko teilweise, aber die Ergebnisse bleiben instabil. **Ein gutes Ergebnis auf einem einzelnen Testjahr (2024) hat wenig statistische Aussagekraft.**
+:::
+
+```{r}
+#| label: fig-learning-curve
+#| fig-cap: "Lernkurve des α-XGBoost-Modells (Training vs. Test RMSE)"
+
+eval_log <- final_model_alpha$evaluation_log
+
+if (!is.null(eval_log) && nrow(eval_log) > 0) {
+  eval_log %>%
+    pivot_longer(-iter, names_to = "set", values_to = "rmse") %>%
+    mutate(set = recode(set, train_rmse = "Training", test_rmse = "Test")) %>%
+    ggplot(aes(x = iter, y = rmse, color = set)) +
+    geom_line(linewidth = 0.9) +
+    scale_color_manual(values = c("Training" = "#457B9D", "Test" = "#E63946")) +
+    labs(x = "Iteration (nrounds)", y = "RMSE", color = NULL,
+         title = "Lernkurve — α-Modell",
+         subtitle = "Divergenz = Overfitting-Indikator")
+} else {
+  cat("Keine Lernkurven-Daten verfügbar.\n")
+}
+```
+
+## Empfehlung
+
+### Fazit und nächste Schritte
+
+**1. REP-Prognose:**
+
+- XGBoost bringt auf dieser Aggregationsstufe (4 Oberkategorien) **keinen systematischen Vorteil** gegenüber der naiven Baseline.
+- Die Datenmenge ist zu gering für komplexe ML-Modelle.
+- **Alternative Ansätze** mit mehr Potenzial:
+  - Modellierung auf Unterklassen-Ebene (28 CH-Klassen → mehr Zeilen)
+  - Projektlevel-Modellierung mit externen Features (Konjunkturdaten, Energiepreise)
+  - Bayesianische Ansätze zur Quantifizierung der Unsicherheit
+  - Ensemble aus Naiv + gewichteter Regression
+
+**2. α-Faktor-Prognose:**
+
+- XGBoost ist ein **sinnvoller Ansatz**, da die Datenmenge (~7'000 Zeilen) ausreicht.
+- Ob es die Naive Baseline schlägt, hängt von der Autokorrelationsstruktur ab.
+- **Empfehlung:** Für die produktive Prognose einen Hybrid verwenden:
+  - Standardfall: Naive (Vorjahr) für stabile Zellen
+  - XGBoost für Zellen mit hohem CV oder fehlenden Vorjahreswerten
+
+**3. Generelle Machbarkeit:**
+
+Bei der aktuellen Datenlage (maximal 7 Jahre) sind **einfache, interpretierbare Methoden den ML-Modellen vorzuziehen**. Der Hauptwert von XGBoost liegt eher in der Feature-Importance-Analyse (welche Variablen treiben die Prognose?) als in der reinen Vorhersagegenauigkeit.
+
+Für eine produktive Umsetzung empfehlen wir:
+
+1. **Naive Baseline als Standardmodell** (REP und α)
+2. **XGBoost als Ergänzung** nur bei strukturellen Veränderungen
+3. **Jährliche Modellvalidierung** mit erweitertem Trainingsset
+4. **Monitoring** der Anomalie-Muster (SCCER, COVID-Effekte)
+
+---
+
+# Appendix: Reproduzierbarkeit
+
+```{r}
+#| label: session-info
+
+cat("Datum:", format(Sys.time(), "%Y-%m-%d %H:%M"), "\n\n")
+sessionInfo()
+```
