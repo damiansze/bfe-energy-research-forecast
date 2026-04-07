@@ -1,0 +1,363 @@
+---
+title: "EDA"
+format: html
+editor: visual
+---
+
+# Ziel der Analyse
+
+In dieser explorativen Datenanalyse wird untersucht, wie sich Finanzbeiträge im Energieforschungsbereich über die Zeit und über verschiedene CH-Oberkategorien verteilen. Dabei reicht es nicht aus, nur das Berichtsjahr eines Datensatzes zu betrachten, da viele Verträge über mehrere Jahre laufen. Deshalb wird im weiteren Verlauf der Analyse der Finanzbeitrag auf die tatsächliche Vertragslaufzeit verteilt.
+
+Ein zentrales Ziel ist es, eine geeignete Datengrundlage für eine spätere Prognose zu schaffen. Dafür werden die Daten zuerst eingelesen, bereinigt, nach Oberkategorien zusammengefasst und anschließend so transformiert, dass pro Jahr ersichtlich wird, wie viel Geld effektiv an laufende Verträge gebunden war. Zusätzlich wird berücksichtigt, dass dieselben Verträge in mehreren Jahressnapshots vorkommen können und daher dedupliziert werden müssen.
+
+```{r}
+#| label: libraries
+library(dplyr)
+library(tidyr)
+library(lubridate)
+library(ggplot2)
+library(purrr)
+library(stringr)
+```
+
+## Einlesen der Jahresdateien
+
+Die Daten liegen in mehreren Jahresdateien von 2018 bis 2024 vor. In diesem Schritt werden alle `.rda`-Dateien systematisch geladen und in einer Liste gespeichert. Dadurch bleibt zunächst nachvollziehbar, welcher Datensatz zu welchem Jahr gehört.
+
+```{r}
+#| label: daten-einlesen
+years <- 2018:2024
+
+efstat_list <- map(years, function(y) {
+  path <- paste0("data/", y, "-EFstat-Daten.rda")
+  env <- new.env()
+  load(path, envir = env)
+  get(ls(env)[1], envir = env)
+})
+
+names(efstat_list) <- paste0("y", years)
+```
+
+## Erste Bereinigung und Zusammenführung
+
+Bevor die Jahresdatensätze zusammengeführt werden, werden einige Kontaktfelder entfernt, da sie für die vorliegende Fragestellung nicht relevant sind. Anschließend werden alle Jahresdateien zu einem Gesamtdatensatz zusammengefügt. Die bereits vorhandene Variable `JAHR` wird dabei in einen numerischen Typ umgewandelt, damit sie später konsistent für Sortierung, Filterung und Auswertungen verwendet werden kann.
+
+```{r}
+#| label: bereinigen
+# Nicht benötigte Kontaktspalten definieren
+cols_to_remove <- c(
+  "KONTAKT_ABTEILUNG", "KONTAKT_NAME", "KONTAKT_VORNAME",
+  "KONTAKT_STRASSE", "KONTAKT_PLZ", "KONTAKT_ORT",
+  "KONTAKT_LAND", "KONTAKT_EMAIL"
+)
+
+# Diese Spalten aus jedem Jahresdatensatz entfernen
+efstat_list <- map(efstat_list, ~select(.x, -any_of(cols_to_remove)))
+
+# Alle Jahresdatensätze zu einem gemeinsamen Datensatz zusammenführen
+efstat_all <- bind_rows(efstat_list) %>%
+  mutate(JAHR = as.integer(JAHR))
+```
+
+## Strukturübersicht der einzelnen Jahresdatensätze
+
+Zur Kontrolle wird die Struktur jedes Jahresdatensatzes separat betrachtet. So lässt sich prüfen, ob die Variablen in allen Jahren konsistent benannt sind und ob die Datentypen grundsätzlich zusammenpassen. Dieser Schritt ist wichtig, bevor die Daten inhaltlich weiterverarbeitet werden.
+
+```{r}
+#| label: struktur-uebersicht
+walk2(efstat_list, names(efstat_list), function(df, yr) {
+  cat("\n===", yr, "===\n")
+  glimpse(df)
+})
+```
+
+## Bildung von CH-Oberkategorien
+
+Die Variable `KLASSE_CH` enthält feingranulare thematische Klassen. Für die Analyse auf höherer Ebene werden diese Klassen in vier CH-Oberkategorien zusammengefasst: Energieeffizienz, Erneuerbare Energien, Kernenergie und Querschnittsthemen. Die Zuordnung erfolgt über den ersten Ziffernblock der jeweiligen Klasse.
+
+```{r}
+#| label: ch-oberkategorien
+# Feingranulare CH-Klassen auf vier Oberkategorien abbilden
+efstat_all <- efstat_all %>%
+  mutate(KLASSE_CH_OBER = case_when(
+    str_starts(KLASSE_CH, "1") ~ "Energieeffizienz",
+    str_starts(KLASSE_CH, "2") ~ "Erneuerbare Energien",
+    str_starts(KLASSE_CH, "3") ~ "Kernenergie",
+    str_starts(KLASSE_CH, "4") ~ "Querschnittsthemen",
+    TRUE ~ NA_character_
+  ))
+
+glimpse(efstat_all)
+```
+
+## Zeitliche Spannweite der Vertragsenden
+
+Zusätzlich wird pro Oberkategorie geprüft, in welchem Zeitraum Vertragsenden vorkommen. Damit lässt sich grob erkennen, wie weit die beobachteten Vertragslaufzeiten zeitlich reichen und ob einzelne Kategorien eher kurzfristige oder eher langfristige Verträge enthalten.
+
+```{r}
+library(dplyr)
+library(lubridate)
+
+efstat_all %>%
+  mutate(JAHR = year(VERTRAG_ENDE)) %>%
+  group_by(KLASSE_CH_OBER) %>%
+  summarise(
+    start_jahr = min(JAHR, na.rm = TRUE),
+    end_jahr   = max(JAHR, na.rm = TRUE),
+    anzahl     = n(),
+    .groups = "drop"
+  ) %>%
+  arrange(start_jahr, end_jahr)
+```
+
+## Auswahl gültiger Verträge und Deduplizierung
+
+Für die weitere Analyse werden nur Verträge berücksichtigt, bei denen ein Finanzbeitrag, ein Vertragsbeginn, ein Vertragsende und eine Oberkategorie vorhanden sind. Außerdem werden deaktivierte Verträge ausgeschlossen. Da derselbe Vertrag in mehreren Jahressnapshots vorkommen kann, wird zusätzlich ein Vertragsschlüssel erstellt. Auf dieser Basis wird pro Vertrag nur der jeweils neueste verfügbare Stand beibehalten.
+
+```{r}
+#| label: vertraege-bereinigen
+efstat_clean <- efstat_all %>%
+  filter(
+    !is.na(FINANZBEITRAG),
+    !is.na(VERTRAG_BEGINN),
+    !is.na(VERTRAG_ENDE),
+    !is.na(KLASSE_CH_OBER)
+  ) %>%
+  filter(
+    VERTRAG_DEAKTIVIERT != TRUE | is.na(VERTRAG_DEAKTIVIERT)
+  ) %>%
+  mutate(
+    contract_key = case_when(
+      !is.na(VERTRAGSID) ~ paste0("V_", VERTRAGSID),
+      !is.na(PROJEKTID) ~ paste0("P_", PROJEKTID),
+      !is.na(VERTRAG_NUMMER) ~ paste0("N_", VERTRAG_NUMMER),
+      TRUE ~ paste0("T_", VERTRAG_TITEL)
+    )
+  ) %>%
+  arrange(contract_key, desc(JAHR)) %>%
+  distinct(contract_key, .keep_all = TRUE)
+
+glimpse(efstat_clean)
+```
+
+## Prüfung auf inkonsistente Datumsangaben
+
+Bevor die Vertragsbeträge auf einzelne Jahre verteilt werden, wird geprüft, ob es fehlerhafte Verträge gibt, bei denen der Vertragsbeginn nach dem Vertragsende liegt. Solche Fälle würden die spätere Jahresverteilung methodisch verfälschen und müssen deshalb separat identifiziert werden.
+
+```{r}
+efstat_clean %>%
+  filter(VERTRAG_BEGINN > VERTRAG_ENDE) %>%
+  select(VERTRAG_TITEL, VERTRAGSID, PROJEKTID, VERTRAG_BEGINN, VERTRAG_ENDE, FINANZBEITRAG) %>%
+  tibble::as_tibble() %>%
+  print(n = 50)
+```
+
+Im nächsten Schritt wird zusätzlich gezählt, wie viele dieser fehlerhaften Fälle im bereinigten Datensatz vorhanden sind.
+
+```{r}
+efstat_clean %>%
+  filter(VERTRAG_BEGINN > VERTRAG_ENDE) %>%
+  nrow()
+```
+
+Die identifizierten fehlerhaften Verträge werden für die weitere Analyse ausgeschlossen. Dadurch ist sichergestellt, dass nur logisch konsistente Vertragslaufzeiten in die Jahresverteilung eingehen.
+
+```{r}
+efstat_clean_valid <- efstat_clean %>%
+  filter(VERTRAG_BEGINN <= VERTRAG_ENDE)
+```
+
+## Verteilung der Finanzbeiträge auf einzelne Jahre
+
+Da viele Verträge über mehrere Kalenderjahre laufen, wird der Finanzbeitrag nicht nur einem einzelnen Jahr zugeordnet. Stattdessen wird jeder Vertrag auf alle Jahre seiner Laufzeit aufgeteilt. Die Verteilung erfolgt proportional zur Anzahl Tage, die ein Vertrag innerhalb eines Kalenderjahres aktiv ist.
+
+Dadurch entsteht eine realistischere jährliche Sicht auf die gebundenen Mittel. Diese Darstellung ist besonders wichtig, wenn später untersucht werden soll, wie sich auslaufende Verträge auf die Entwicklung der Mittel pro Oberkategorie auswirken.
+
+```{r}
+#| label: finanzbeitrag-auf-jahre-verteilen
+
+efstat_yearly <- efstat_clean_valid %>%
+  rowwise() %>%
+  mutate(
+    jahr_seq = list(seq(year(VERTRAG_BEGINN), year(VERTRAG_ENDE), by = 1))
+  ) %>%
+  unnest(jahr_seq) %>%
+  mutate(
+    jahr_start = as.Date(paste0(jahr_seq, "-01-01")),
+    jahr_ende  = as.Date(paste0(jahr_seq, "-12-31")),
+    overlap_start = pmax(VERTRAG_BEGINN, jahr_start),
+    overlap_ende  = pmin(VERTRAG_ENDE, jahr_ende),
+    overlap_tage  = as.numeric(overlap_ende - overlap_start + 1),
+    gesamt_tage   = as.numeric(VERTRAG_ENDE - VERTRAG_BEGINN + 1),
+    finanzbeitrag_jahr = ifelse(
+      overlap_tage > 0 & gesamt_tage > 0,
+      FINANZBEITRAG * overlap_tage / gesamt_tage,
+      0
+    )
+  ) %>%
+  ungroup() %>%
+  filter(finanzbeitrag_jahr > 0)
+
+glimpse(efstat_yearly)
+```
+
+## Aggregation der jährlichen Mittel nach Oberkategorie
+
+Nach der zeitanteiligen Verteilung der Vertragsbeträge werden die Jahresanteile pro Kalenderjahr und CH-Oberkategorie aufsummiert. Das resultierende Objekt `plot_data` bildet die zentrale Grundlage für die nachfolgenden Visualisierungen.
+
+```{r}
+#| label: aggregation-jahr-klasse
+plot_data <- efstat_yearly %>%
+  group_by(JAHR = jahr_seq, KLASSE_CH_OBER) %>%
+  summarise(
+    FINANZBETRAG_TOTAL = sum(finanzbeitrag_jahr, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+plot_data
+```
+
+Zur Plausibilitätsprüfung wird die aggregierte Tabelle sortiert ausgegeben. Dadurch lässt sich kontrollieren, ob die Jahre und Kategorien in einer sinnvollen Reihenfolge vorliegen.
+
+```{r}
+plot_data %>%
+  arrange(JAHR, KLASSE_CH_OBER)
+```
+
+Zusätzlich wird geprüft, welcher Zeitraum durch die verteilten Vertragslaufzeiten insgesamt abgedeckt wird. Dieser Bereich kann über die ursprünglichen Snapshots 2018 bis 2024 hinausgehen, wenn Verträge früher begonnen haben oder später enden.
+
+```{r}
+plot_data %>%
+  summarise(
+    min_jahr = min(JAHR, na.rm = TRUE),
+    max_jahr = max(JAHR, na.rm = TRUE)
+  )
+```
+
+## Historische Entwicklung der effektiv gebundenen Mittel
+
+Die folgende Visualisierung zeigt, wie sich die effektiv gebundenen Finanzmittel pro Jahr und CH-Oberkategorie entwickeln. Grundlage sind dabei nicht nur die Snapshots eines Berichtsjahres, sondern die auf Kalenderjahre verteilten Vertragsbeträge. Damit zeigt die Grafik, wie viel Geld in einem Jahr tatsächlich durch laufende Verträge gebunden war.
+
+```{r}
+#| label: plot-historisch
+ggplot(plot_data, aes(x = JAHR, y = FINANZBETRAG_TOTAL / 1e6, color = KLASSE_CH_OBER)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2) +
+  scale_x_continuous(breaks = sort(unique(plot_data$JAHR))) +
+  labs(
+    title = "Effektiv gebundene Finanzmittel pro Jahr nach Oberkategorie",
+    x = "Jahr",
+    y = "Finanzbeitrag [Mio. CHF]",
+    color = "Klasse CH"
+  ) +
+  theme_minimal(base_size = 12) + 
+  theme(
+    axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1)
+  )
+```
+
+Da einzelne Verträge bereits vor 2018 begonnen haben können, wird die Entwicklung zusätzlich auf den Analysezeitraum ab 2018 eingeschränkt dargestellt. Dadurch wird die Visualisierung besser lesbar und stärker auf die vorliegenden Jahresdateien fokussiert.
+
+```{r}
+#| label: plot-historisch-ab-2018
+plot_data %>%
+  filter(JAHR >= 2018) %>%
+  ggplot(aes(x = JAHR, y = FINANZBETRAG_TOTAL / 1e6, color = KLASSE_CH_OBER)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2) +
+  scale_x_continuous(breaks = 2018:max(plot_data$JAHR, na.rm = TRUE)) +
+  labs(
+    title = "Effektiv gebundene Finanzmittel pro Jahr nach Oberkategorie (ab 2018)",
+    x = "Jahr",
+    y = "Finanzbeitrag [Mio. CHF]",
+    color = "Klasse CH"
+  ) +
+  theme_minimal(base_size = 12) + 
+  theme(
+    axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1)
+  )
+```
+
+## Bereits gebundene Mittel in zukünftigen Jahren
+
+Im nächsten Schritt werden nur noch Jahre ab 2025 betrachtet. Diese Auswertung ist noch keine eigentliche Prognose im statistischen Sinn. Sie zeigt vielmehr, wie viel Geld auf Basis bereits bekannter laufender Verträge in den Folgejahren noch gebunden ist. Dadurch wird sichtbar, welche Mittel in Zukunft allein durch bestehende Verträge weiterlaufen und wo Beträge aufgrund auslaufender Verträge sinken können.
+
+```{r}
+#| label: future-committed
+future_committed <- plot_data %>%
+  filter(JAHR >= 2025)
+
+future_committed
+```
+
+Die folgende Grafik visualisiert die aus bestehenden Verträgen bereits gebundenen Mittel in den kommenden Jahren getrennt nach Oberkategorie.
+
+```{r}
+#| label: plot-zukunft
+ggplot(future_committed, aes(x = JAHR, y = FINANZBETRAG_TOTAL / 1e6, color = KLASSE_CH_OBER)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2) +
+  scale_x_continuous(breaks = sort(unique(future_committed$JAHR))) +
+  labs(
+    title = "Bereits gebundene Finanzmittel in den Folgejahren",
+    x = "Jahr",
+    y = "Finanzbeitrag [Mio. CHF]",
+    color = "Klasse CH"
+  ) +
+  theme_minimal(base_size = 12) +
+  theme(
+    axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1)
+  )
+```
+
+## Alternative Darstellung als gestapelter Balkenplot
+
+Neben dem Linienplot wird die historische Entwicklung zusätzlich als gestapelter Balkenplot dargestellt. Diese Form eignet sich besonders gut, um pro Jahr sowohl das Gesamtvolumen als auch die Zusammensetzung der Mittel nach Oberkategorie zu vergleichen.
+
+```{r}
+#| label: balkenplot-historisch
+plot_data %>%
+  filter(JAHR >= 2018) %>%
+  ggplot(aes(x = factor(JAHR), y = FINANZBETRAG_TOTAL / 1e6, fill = KLASSE_CH_OBER)) +
+  geom_col() +
+  labs(
+    title = "Effektiv gebundene Finanzmittel pro Jahr",
+    x = "Jahr",
+    y = "Finanzbeitrag [Mio. CHF]",
+    fill = "Klasse CH"
+  ) +
+  theme_minimal(base_size = 12) + 
+  theme(
+    axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1)
+  )
+```
+
+## Getrennte Darstellung je Oberkategorie
+
+Abschließend werden die Oberkategorien in separaten Panels dargestellt. Dadurch lassen sich auch Unterschiede in der Grössenordnung besser erkennen, da jede Kategorie ihre eigene y-Skalierung erhalten kann.
+
+```{r}
+#| label: plot-facets
+plot_data %>%
+  filter(JAHR >= 2018) %>%
+  ggplot(aes(x = JAHR, y = FINANZBETRAG_TOTAL / 1e6)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2) +
+  facet_wrap(~ KLASSE_CH_OBER, scales = "free_y") +
+  scale_x_continuous(breaks = 2018:max(plot_data$JAHR, na.rm = TRUE)) +
+  labs(
+    title = "Effektiv gebundene Finanzmittel pro Jahr je Oberkategorie",
+    x = "Jahr",
+    y = "Finanzbeitrag [Mio. CHF]"
+  ) +
+  theme_minimal(base_size = 12) + 
+  theme(
+    axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1)
+  )
+```
+
+# Zwischenfazit
+
+Die Aufbereitung zeigt, dass eine Analyse der Finanzmittel auf Basis von Vertragslaufzeiten deutlich aussagekräftiger ist als eine reine Betrachtung der ursprünglichen Jahressnapshots. Durch die Deduplizierung der Verträge und die proportionale Verteilung der Finanzbeiträge auf die jeweiligen Kalenderjahre entsteht eine realistischere Sicht auf die effektiv gebundenen Mittel.
+
+Die resultierenden Visualisierungen bilden damit eine geeignete Grundlage für einen nächsten Analyseschritt, in dem auf Basis dieser Jahreswerte ein Prognosemodell für die zukünftige Entwicklung der Finanzmittel pro Oberkategorie aufgebaut werden kann.
