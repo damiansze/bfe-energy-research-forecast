@@ -1,0 +1,199 @@
+---
+title: "OECD_IEA"
+lang: de
+format:
+  html:
+    toc: true
+    toc-location: right
+    toc-title: "Inhalt"
+    embed-resources: true
+---
+
+# Einleitung
+Hier werden die Daten von https://www.iea.org/data-and-statistics/data-product/energy-technology-rd-and-d-budget-database-2 genauer analysiert, die öffentliche Energieforschungsbudgets nach IEA-Technologieklassen enthalten, um herauszufinden ob diese für unseren Forecast hilfreich sind. Alle Werte sind in nationaler Währung (NC_N), Einheit: Millionen (UNIT_MULT = 6).
+Ausserdem wird geprüft, wie die Daten transformiert werden müssen, damit die Struktur unseren Daten gleicht.
+
+# Setup
+
+```{r}
+#| label: setup
+library(tidyverse)
+```
+
+# Daten einlesen
+
+```{r}
+#| label: daten-einlesen
+oecd <- read_csv("../data/OECD_RDDPublic.csv", show_col_types = FALSE)
+glimpse(oecd)
+```
+
+# Überblick
+
+```{r}
+#| label: uebersicht-laender
+cat("Länder:", n_distinct(oecd$COUNTRY), "\n")
+cat("Technologien:", n_distinct(oecd$RDD_TECH), "\n")
+cat("Zeitraum:", min(oecd$TIME_PERIOD, na.rm = TRUE), "-", max(oecd$TIME_PERIOD, na.rm = TRUE), "\n")
+cat("Zeilen gesamt:", nrow(oecd), "\n")
+```
+
+```{r}
+#| label: laender-liste
+oecd %>%
+  distinct(COUNTRY, `Country/Region`) %>%
+  arrange(COUNTRY)
+```
+
+```{r}
+#| label: tech-liste
+oecd %>%
+  distinct(RDD_TECH, Technology) %>%
+  arrange(RDD_TECH)
+```
+
+# Schweiz
+
+```{r}
+#| label: schweiz-filter
+ch <- oecd %>% filter(COUNTRY == "SWITZERLAND")
+cat("Schweiz Zeilen:", nrow(ch), "\n")
+```
+
+```{r}
+#| label: schweiz-zeitreihe
+ch_agg <- ch %>%
+  filter(!is.na(OBS_VALUE)) %>%
+  group_by(TIME_PERIOD) %>%
+  summarise(total_mio = sum(OBS_VALUE, na.rm = TRUE), .groups = "drop")
+
+ggplot(ch_agg, aes(x = TIME_PERIOD, y = total_mio)) +
+  geom_line() +
+  geom_point() +
+  labs(
+    title = "Schweiz – öffentliche Energieforschungsbudgets total",
+    x = "Jahr",
+    y = "Mio. CHF (NC_N)"
+  )
+```
+
+```{r}
+#| label: efstat-laden
+efstat_list <- map(2018:2024, function(y) {
+  env <- new.env()
+  load(paste0("../data/", y, "-EFstat-Daten.rda"), envir = env)
+  get(ls(env)[1], envir = env)
+})
+
+efstat_agg <- bind_rows(efstat_list) %>%
+  filter(!is.na(FINANZBEITRAG)) %>%
+  group_by(JAHR) %>%
+  summarise(total_mio = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, .groups = "drop") %>%
+  mutate(Quelle = "EFstat (BFE)")
+```
+
+```{r}
+#| label: vergleich-plot
+ch_agg_plot <- ch_agg %>%
+  rename(JAHR = TIME_PERIOD) %>%
+  mutate(Quelle = "OECD RD&D")
+
+combined <- bind_rows(
+  ch_agg_plot %>% rename(total_mio = total_mio),
+  efstat_agg
+)
+
+ggplot(combined, aes(x = JAHR, y = total_mio, color = Quelle, linetype = Quelle)) +
+  geom_line() +
+  geom_point() +
+  labs(
+    title = "Schweiz – Energieforschungsbudgets: Vergleich OECD vs. BFE",
+    subtitle = "OECD = alle öffentlichen Träger | EFstat = nur BFE-gemeldete Projekte",
+    x = "Jahr",
+    y = "Mio. CHF"
+  ) +
+  theme(legend.position = "bottom")
+```
+
+Die OECD-Werte liegen ca. doppelt so hoch wie die EFstat-Zahlen, weil die OECD alle öffentlichen Träger (Bund, Kantone, ETH, SNF etc.) erfasst, während EFstat nur die direkt beim BFE gemeldeten Projekte enthält. Die beiden Quellen messen also unterschiedliche Anteile desselben Gesamtbudgets.
+
+```{r}
+#| label: schweiz-nach-technologie
+ch %>%
+  filter(!is.na(OBS_VALUE)) %>%
+  group_by(RDD_TECH, Technology) %>%
+  summarise(total_mio = sum(OBS_VALUE, na.rm = TRUE), .groups = "drop") %>%
+  arrange(desc(total_mio))
+```
+
+# IEA-Code-Abgleich mit ref_iea
+
+```{r}
+#| label: ref-iea-laden
+env <- new.env()
+load("../data/2018-EFstat-Daten.rda", envir = env)
+ref_df <- get(ls(env)[1], envir = env)
+
+ref_iea <- ref_df %>%
+  filter(!is.na(KLASSE_IEA)) %>%
+  distinct(KLASSE_IEA) %>%
+  mutate(
+    iea_prefix = str_extract(KLASSE_IEA, "^[0-9]+")
+  )
+```
+
+```{r}
+#| label: oecd-iea-prefix
+oecd_tech <- oecd %>%
+  distinct(RDD_TECH, Technology) %>%
+  mutate(
+    iea_prefix = str_extract(RDD_TECH, "^[0-9]+")
+  )
+```
+
+```{r}
+#| label: abgleich-oecd-ref
+matched <- oecd_tech %>%
+  filter(!is.na(iea_prefix)) %>%
+  inner_join(ref_iea, by = "iea_prefix")
+
+cat("OECD-Codes mit Treffer in ref_iea:", nrow(matched), "/", nrow(oecd_tech), "\n")
+```
+
+108 von 147 OECD-Codes matchen unsere ref_iea. Die 39 nicht gematchten Codes betreffen Technologien (Kohle, CCS, spezifische Unterkategorien), in die die Schweiz kaum investiert und die in unseren EFstat-Daten nicht vorkommen.
+
+```{r}
+#| label: ref-codes-in-oecd
+efstat_all <- bind_rows(efstat_list)
+
+ref_in_oecd <- ref_iea %>%
+  left_join(oecd_tech %>% select(iea_prefix, RDD_TECH), by = "iea_prefix") %>%
+  mutate(in_oecd = !is.na(RDD_TECH)) %>%
+  left_join(
+    efstat_all %>%
+      group_by(KLASSE_IEA) %>%
+      summarise(total_mio = round(sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, 2), .groups = "drop"),
+    by = "KLASSE_IEA"
+  )
+
+cat("ref_iea-Codes in OECD gefunden:", sum(ref_in_oecd$in_oecd), "/", nrow(ref_iea), "\n")
+
+nicht_in_oecd <- ref_in_oecd %>% filter(!in_oecd)
+cat("Finanzbeitrag nicht zuordenbar:", sum(nicht_in_oecd$total_mio, na.rm = TRUE), "Mio. CHF\n")
+nicht_in_oecd
+
+```
+
+108 von 109 ref_iea-Codes sind in der OECD vorhanden. "8 UNALLOCATED" fehlt nur wegen des fehlenden numerischen Präfixes in "UNALLOC" und kann manuell gemappt werden.
+
+# Nicht zuordenbare Codes
+
+```{r}
+#| label: oecd-ohne-treffer
+oecd_tech %>%
+  filter(!is.na(iea_prefix)) %>%
+  anti_join(ref_iea, by = "iea_prefix") %>%
+  arrange(RDD_TECH)
+```
+
+
