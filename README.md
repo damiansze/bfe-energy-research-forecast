@@ -28,36 +28,33 @@ install.packages("renv")
 renv::restore()
 ```
 
----
+**3. Daten aufbereiten**
 
-## Daten beschaffen und vorbereiten
-
-Die Rohdaten sind **nicht im Repository** enthalten (gitignoriert). Sie werden vom BFE zur Verfügung gestellt und müssen manuell in den Ordner `data/` kopiert werden. Das Format der Files ist `YYYY-EFstat-Daten.rda`. Im FS26 stehen Daten 2018-2024 zur Verfügung.
-
-Danach einmalig das Bereinigungsscript ausführen, das datenschutzrelevante Kontaktspalten aus den Files entfernt:
-
-```r
-# Von Projekt-Root aus ausführen (RStudio-Standard)
-source("scripts/prepare_data.r")
-```
-
-Wenn die Daten bereits bereinigt sind, gibt das Script für jedes File "Keine Kontaktspalten gefunden" aus und macht keine Änderungen.
+Die Rohdaten sind nicht im Repository enthalten. Sie werden vom BFE zur Verfügung gestellt und müssen manuell in den Ordner `data/` kopiert werden.
+Für mehr Infos zum Bezug, Ablage und Aufbereitung siehe `data/data.md` und `scripts/scripts.md`.
 
 ---
 
 ## Projektstruktur
 
 ```
-data/              Rohdaten (gitignoriert, vom BFE beziehen)
+data/
+  data.md                            Dokumentation der Datenquellen
 scripts/
-  prepare_data.r   Datenbereinigungs-Script (einmalig ausführen)
+  prepare_data.r                     Kontaktspalten aus RDA-Files entfernen (einmalig)
+  build_efstat_bis2017.r             Historische Daten zusammenführen (einmalig)
+  scripts.md                         Dokumentation der Scripts
 eda/
-  EFstat-Analyse.qmd              Explorative Datenanalyse
+  EFstat-Analyse.qmd                 Explorative Datenanalyse (2018-2024)
   Finanzbeitrag_Einbruchanalyse.qmd  Tiefenanalyse Einbruch 2022
-  EDA.md                          Zusammenfassung EDA-Erkenntnisse
+  Vergleich_bis2017_Folgejahre.qmd   Qualitätsprüfung historische Daten (bis 2017)
+  OECD_IEA.qmd                       OECD RD&D Daten: Analyse und IEA-Abgleich
+  EDA.md                             Zusammenfassung EDA-Erkenntnisse
 models/
-  model_linreg.qmd   Baseline-Prognosemodell (Naiv: 2023 = 2024) + LinReg
-  models.md          Zusammenfassung Modell-Erkenntnisse
+  model_linreg.qmd                   Baseline-Prognosemodell + lineare Regression
+  model_xgboost.qmd                  XGBoost-Modell
+  Alpha-Faktor-Analyse.qmd           Analyse der Eigenleistungsfaktoren
+  models.md                          Zusammenfassung Modell-Erkenntnisse
 ```
 
 ---
