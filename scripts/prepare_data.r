@@ -1,8 +1,3 @@
-# prepare_data.r
-# Dieses Script einmalig ausführen, nachdem neue Rohdaten in data/ abgelegt wurden.
-# Es entfernt datenschutzrelevante Kontaktspalten direkt aus den .rda-Files.
-# Voraussetzung: Script vom Projekt-Root aus starten (RStudio-Standard).
-
 kontakt_cols <- c(
   "KONTAKT_ABTEILUNG", "KONTAKT_NAME", "KONTAKT_VORNAME",
   "KONTAKT_STRASSE", "KONTAKT_PLZ", "KONTAKT_ORT",
