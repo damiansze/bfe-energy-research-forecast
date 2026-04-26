@@ -1,0 +1,903 @@
+---
+title: "Historische Daten bis 2017: Aufbereitungsentscheidungen"
+lang: de
+format:
+  html:
+    toc: true
+    toc-location: right
+    toc-title: "Inhalt"
+    embed-resources: true
+    code-fold: true
+---
+
+# Einleitung
+
+Dieses Dokument begründet und dokumentiert jeden Aufbereitungsschritt der historischen Energieforschungsdaten (bis 2017). Es dient als Entscheidungsgrundlage für das finale `scripts/build_efstat_bis2017.r`. Ziel ist ein Datensatz, der direkt mit den `YYYY-EFstat-Daten.rda` (2018-2024) zusammengeführt werden kann.
+
+# Setup
+
+```{r}
+#| label: setup
+#| message: false
+#| warning: false
+library(tidyverse)
+
+MDB_EXPORT <- "/opt/homebrew/bin/mdb-export"
+
+read_mdb_table <- function(db_path, table_name) {
+  out <- system2(MDB_EXPORT, args = c(db_path, table_name), stdout = TRUE, stderr = NULL)
+  suppressMessages(read_csv(paste(out, collapse = "\n"), show_col_types = FALSE))
+}
+
+col_val <- function(df, ...) {
+  for (nm in c(...)) {
+    if (nm %in% names(df)) return(df[[nm]])
+  }
+  rep(NA, nrow(df))
+}
+
+parse_mdb_date <- function(x) {
+  as.Date(as.character(x), format = "%m/%d/%y %H:%M:%S")
+}
+
+target_cols <- c(
+  "VERTRAG_TITEL", "VERTRAG_NUMMER", "FORSCHUNGSSTELLE", "INSTITUTION",
+  "VERTRAG_BEGINN", "VERTRAG_ENDE", "PROJEKTTYP", "FORSCHUNGSSTAETTE",
+  "KLASSE_CH", "KLASSE_IEA", "VERTRAG_ACRONYM", "FINANZBEITRAG",
+  "FINANZQUELLE", "JAHR", "DATENHERKUNFT", "URL",
+  "OVERHEAD_DEAKTIVIERT", "EIGENLEISTUNG_DEAKTIVIERT", "VERTRAG_DEAKTIVIERT",
+  "PROJEKTID", "VERTRAGSID", "PROGRAMM", "TYPE"
+)
+
+align_cols <- function(df) {
+  for (col in target_cols) {
+    if (!col %in% names(df)) df[[col]] <- NA
+  }
+  df[, target_cols, drop = FALSE]
+}
+
+read_accdb_data <- function(accdb_path) {
+  df <- as.data.frame(read_mdb_table(accdb_path, "tblImportData"))
+  drop_cols <- c("ID", grep("^KONTAKT_", names(df), value = TRUE))
+  df <- df[, setdiff(names(df), drop_cols), drop = FALSE]
+  df$VERTRAG_BEGINN            <- parse_mdb_date(df$VERTRAG_BEGINN)
+  df$VERTRAG_ENDE              <- parse_mdb_date(df$VERTRAG_ENDE)
+  df$OVERHEAD_DEAKTIVIERT      <- as.logical(as.integer(df$OVERHEAD_DEAKTIVIERT))
+  df$EIGENLEISTUNG_DEAKTIVIERT <- as.logical(as.integer(df$EIGENLEISTUNG_DEAKTIVIERT))
+  df$VERTRAG_DEAKTIVIERT       <- as.logical(as.integer(df$VERTRAG_DEAKTIVIERT))
+  df$FINANZBEITRAG             <- as.numeric(df$FINANZBEITRAG)
+  df$JAHR                      <- as.integer(df$JAHR)
+  align_cols(df)
+}
+
+make_fin_rows <- function(base_df, src_df, col1_names, col2_names, year1, year2,
+                          finq_fixed = NULL, finq_col_names = NULL) {
+  result_list <- list()
+  for (i in 1:2) {
+    col_names <- if (i == 1) col1_names else col2_names
+    yr        <- if (i == 1) year1 else year2
+    col_nm    <- col_names[col_names %in% names(src_df)][1]
+    if (is.na(col_nm)) next
+    amt <- suppressWarnings(as.numeric(src_df[[col_nm]]))
+    idx <- !is.na(amt) & amt != 0
+    if (!any(idx)) next
+    r <- base_df[idx, , drop = FALSE]
+    r$FINANZBEITRAG <- amt[idx]
+    r$JAHR <- yr
+    if (!is.null(finq_fixed)) {
+      r$FINANZQUELLE <- finq_fixed
+    } else {
+      finq_col <- finq_col_names[finq_col_names %in% names(src_df)][1]
+      r$FINANZQUELLE <- if (!is.na(finq_col)) src_df[[finq_col]][idx] else NA_character_
+    }
+    result_list[[length(result_list) + 1]] <- r
+  }
+  if (length(result_list) == 0) return(NULL)
+  do.call(rbind, result_list)
+}
+
+process_li_table <- function(df, year1, year2) {
+  base <- data.frame(
+    VERTRAG_TITEL     = col_val(df, "PROJEKTNAME"),
+    VERTRAG_NUMMER    = col_val(df, "BFENR"),
+    FORSCHUNGSSTELLE  = NA_character_,
+    INSTITUTION       = col_val(df, "FIRMA"),
+    VERTRAG_BEGINN    = parse_mdb_date(col_val(df, "STARTDATUM", "PSTART")),
+    VERTRAG_ENDE      = parse_mdb_date(col_val(df, "ENDDATUM",   "PENDE")),
+    PROJEKTTYP        = ifelse(
+      as.integer(col_val(df, "GRUNDLAGENFORSCHUNG", "GRUNDLAGEN")) == 1,
+      "Grundlagenforschung",
+      ifelse(as.integer(col_val(df, "ANGEWANDTEFORSCHUNG", "ANGEWANDT")) == 1,
+             "angewandte Forschung", NA_character_)
+    ),
+    FORSCHUNGSSTAETTE = col_val(df, "FORSCHUNGSSTAETTE"),
+    KLASSE_CH         = col_val(df, "CHNEUFein"),
+    KLASSE_IEA        = col_val(df, "IEANEU", "IEA"),
+    VERTRAG_ACRONYM   = NA_character_,
+    FINANZBEITRAG     = NA_real_,
+    FINANZQUELLE      = NA_character_,
+    JAHR              = NA_integer_,
+    DATENHERKUNFT     = "BFE_Datenbank",
+    URL               = NA_character_,
+    OVERHEAD_DEAKTIVIERT      = FALSE,
+    EIGENLEISTUNG_DEAKTIVIERT = FALSE,
+    VERTRAG_DEAKTIVIERT       = FALSE,
+    PROJEKTID         = as.character(col_val(df, "BFEPROJEKTNR")),
+    VERTRAGSID        = NA_character_,
+    PROGRAMM          = col_val(df, "BFEPROGRAMMNAME", "PROGNAME"),
+    TYPE              = NA_character_,
+    stringsAsFactors  = FALSE
+  )
+  fin_specs <- list(
+    list(c("BFE1"),              c("BFE2"),              "BFE",     NULL),
+    list(c("SRETH1"),            c("SRETH2"),            "ETH-Rat", NULL),
+    list(c("NF1"),               c("NF2"),               "SNF",     NULL),
+    list(c("KTI1"),              c("KTI2"),              "KTI",     NULL),
+    list(c("BBW1"),              c("BBW2"),              "BBW",     NULL),
+    list(c("EU1"),               c("EU2"),               "EU",      NULL),
+    list(c("KANTON1", "KANT1"),  c("KANTON2", "KANT2"), NULL, c("KANTONFINANZQUELLE", "KANTFINQ")),
+    list(c("BUND1"),             c("BUND2"),             NULL, c("BUNDFINANZQUELLE",  "BUNDFINQ")),
+    list(c("WEITERE1", "DIV1"),  c("WEITERE2", "DIV2"), NULL, c("WEITEREFINANZQUELLE","WEITEREFINQ"))
+  )
+  rows_list <- lapply(fin_specs, function(spec) {
+    make_fin_rows(base, df, spec[[1]], spec[[2]], year1, year2,
+                  finq_fixed = spec[[3]], finq_col_names = spec[[4]])
+  })
+  result <- do.call(rbind, Filter(Negate(is.null), rows_list))
+  if (is.null(result) || nrow(result) == 0) return(NULL)
+  align_cols(result)
+}
+```
+
+# Rohdaten einlesen
+
+```{r}
+#| label: accdb-lesen
+#| message: false
+accdb_2015 <- read_accdb_data("../data/Energieforschungsstatistik_2015_v2.2.1.accdb")
+accdb_2016 <- read_accdb_data("../data/Energieforschungsstatistik_2016_v1.1.accdb")
+accdb_2017 <- read_accdb_data("../data/Energieforschungsstatistik_2017_v1.1.accdb")
+```
+
+```{r}
+#| label: csv-lesen
+csv_raw <- read.csv2(
+  "../data/Netstyle-bfe-final-export_2010-2014.CSV",
+  fileEncoding = "latin1",
+  stringsAsFactors = FALSE,
+  na.strings = c("", "n/a", "NA")
+)
+
+forst_col <- grep("Forschungsst", names(csv_raw), value = TRUE)[1]
+
+csv_projects <- data.frame(
+  VERTRAG_TITEL             = csv_raw$Projektname,
+  VERTRAG_NUMMER            = csv_raw$Vertrags.Nr.,
+  FORSCHUNGSSTELLE          = NA_character_,
+  INSTITUTION               = csv_raw$Institution.Firma,
+  VERTRAG_BEGINN            = as.Date(csv_raw$Startdatum, format = "%d.%m.%Y"),
+  VERTRAG_ENDE              = as.Date(csv_raw$Enddatum,   format = "%d.%m.%Y"),
+  PROJEKTTYP                = csv_raw$Projekttyp,
+  FORSCHUNGSSTAETTE         = csv_raw[[forst_col]],
+  KLASSE_CH                 = csv_raw$Klassifizierung.I..CH,
+  KLASSE_IEA                = csv_raw$Klassifizierung.I..IEA,
+  VERTRAG_ACRONYM           = NA_character_,
+  FINANZBEITRAG             = as.numeric(gsub(",", ".", csv_raw$Betrag)),
+  FINANZQUELLE              = csv_raw$Finanzquelle,
+  JAHR                      = as.integer(csv_raw$Jahr),
+  DATENHERKUNFT             = "Netstyle",
+  URL                       = csv_raw$Website,
+  OVERHEAD_DEAKTIVIERT      = FALSE,
+  EIGENLEISTUNG_DEAKTIVIERT = FALSE,
+  VERTRAG_DEAKTIVIERT       = FALSE,
+  PROJEKTID                 = as.character(csv_raw$Projektbogen),
+  VERTRAGSID                = NA_character_,
+  PROGRAMM                  = NA_character_,
+  TYPE                      = NA_character_,
+  stringsAsFactors          = FALSE
+)
+
+csv_projects <- csv_projects[!is.na(csv_projects$FINANZBEITRAG) & csv_projects$FINANZBEITRAG != 0, ]
+```
+
+```{r}
+#| label: mdb-lesen
+#| message: false
+mdb_path <- "../data/BFE_bis_2009.mdb"
+
+li_tables <- list(
+  list(table = "Li_08_09",       year1 = 2008, year2 = 2009),
+  list(table = "Li_06_07",       year1 = 2006, year2 = 2007),
+  list(table = "old Li_04_05",   year1 = 2004, year2 = 2005),
+  list(table = "old_Li_02_03",   year1 = 2002, year2 = 2003),
+  list(table = "old Li 00 / 01", year1 = 2000, year2 = 2001),
+  list(table = "old Li 98 / 99", year1 = 1998, year2 = 1999),
+  list(table = "old Li 96 / 97", year1 = 1996, year2 = 1997),
+  list(table = "old Li 94 / 95", year1 = 1994, year2 = 1995),
+  list(table = "old Li 92 / 93", year1 = 1992, year2 = 1993),
+  list(table = "old Li 90 / 91", year1 = 1990, year2 = 1991)
+)
+
+mdb_parts <- lapply(li_tables, function(tbl) {
+  df <- tryCatch(
+    as.data.frame(read_mdb_table(mdb_path, tbl$table)),
+    error = function(e) NULL
+  )
+  if (is.null(df) || nrow(df) == 0) return(NULL)
+  tryCatch(
+    process_li_table(df, tbl$year1, tbl$year2),
+    error = function(e) NULL
+  )
+})
+
+mdb_data <- do.call(rbind, Filter(Negate(is.null), mdb_parts))
+```
+
+```{r}
+#| label: zusammenfuehrung
+projects_raw <- rbind(mdb_data, csv_projects, accdb_2015, accdb_2016, accdb_2017)
+
+projects_raw$VERTRAG_BEGINN            <- as.Date(projects_raw$VERTRAG_BEGINN)
+projects_raw$VERTRAG_ENDE              <- as.Date(projects_raw$VERTRAG_ENDE)
+projects_raw$FINANZBEITRAG             <- as.numeric(projects_raw$FINANZBEITRAG)
+projects_raw$JAHR                      <- as.integer(projects_raw$JAHR)
+projects_raw$OVERHEAD_DEAKTIVIERT      <- as.logical(projects_raw$OVERHEAD_DEAKTIVIERT)
+projects_raw$EIGENLEISTUNG_DEAKTIVIERT <- as.logical(projects_raw$EIGENLEISTUNG_DEAKTIVIERT)
+projects_raw$VERTRAG_DEAKTIVIERT       <- as.logical(projects_raw$VERTRAG_DEAKTIVIERT)
+```
+
+# Erster Überblick
+
+```{r}
+#| label: uebersicht-roh
+projects_raw %>%
+  mutate(epoche = case_when(
+    DATENHERKUNFT == "BFE_Datenbank" ~ "bis 2009 (MDB)",
+    DATENHERKUNFT == "Netstyle"      ~ "2010-2014 (CSV)",
+    TRUE                             ~ "2015-2017 (ACCDB)"
+  )) %>%
+  group_by(epoche) %>%
+  summarise(
+    n         = n(),
+    jahr_min  = min(JAHR, na.rm = TRUE),
+    jahr_max  = max(JAHR, na.rm = TRUE),
+    total_mio = round(sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, 1),
+    .groups   = "drop"
+  )
+```
+
+# Entscheidung: MDB-Daten (bis 2009) ausschliessen
+
+## Datenlücke 2004-2005
+
+Die MDB enthält Tabellen für Zweijahreszeiträume bis zurück in die 1990er-Jahre. Die Jahres-Abdeckung ist jedoch unvollständig.
+
+```{r}
+#| label: mdb-jahresluecke
+mdb_data %>%
+  filter(!is.na(FINANZBEITRAG)) %>%
+  count(JAHR) %>%
+  arrange(JAHR)
+```
+
+Die Jahre 2004 und 2005 enthalten keine Einträge. Die Datenerhebung für diesen Zeitraum wurde offenbar nicht abgeschlossen.
+
+## IEA-Klassifikation vollständig inkompatibel
+
+```{r}
+#| label: mdb-iea-check
+ref_env <- new.env()
+load("../data/2018-EFstat-Daten.rda", envir = ref_env)
+ref_iea <- unique(na.omit(ref_env$projects$KLASSE_IEA))
+
+mdb_data %>%
+  filter(!is.na(KLASSE_IEA)) %>%
+  summarise(
+    n_total        = n(),
+    n_kompatibel   = sum(KLASSE_IEA %in% ref_iea),
+    n_inkompatibel = sum(!KLASSE_IEA %in% ref_iea),
+    pct_inkomp     = round(mean(!KLASSE_IEA %in% ref_iea) * 100, 1)
+  )
+```
+
+```{r}
+#| label: mdb-iea-beispiele
+mdb_data %>%
+  filter(!is.na(KLASSE_IEA), !KLASSE_IEA %in% ref_iea) %>%
+  group_by(KLASSE_IEA) %>%
+  summarise(total_mio = round(sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, 2), .groups = "drop") %>%
+  arrange(desc(total_mio)) %>%
+  head(10)
+```
+
+Die MDB verwendet das alte IEA-Klassifikationssystem mit Punkt-Notation (z.B. "4.2", "3.1.2"). Dieses System wurde vollständig neu strukturiert. Alle Codes aus der MDB haben `neu_label = NA` im Prefix-Matching - ein automatisches Mapping ist nicht möglich.
+
+## Entscheid: MDB ausschliessen
+
+Kombination aus Datenlücke (2004-2005) und vollständig inkompatiblem IEA-System macht einen vertretbaren Aufwand für das Mapping unrealistisch. Die verbleibenden MDB-Jahre 2006-2009 werden ebenfalls ausgeschlossen, da deren IEA-Klassen nicht verwendbar sind.
+
+```{r}
+#| label: mdb-ausschluss
+projects <- projects_raw %>%
+  filter(DATENHERKUNFT != "BFE_Datenbank", JAHR >= 2010, JAHR <= 2017)
+
+cat("Verbleibende Zeilen:", nrow(projects), "\n")
+cat("Zeitraum:", min(projects$JAHR), "-", max(projects$JAHR), "\n")
+```
+
+# Referenzsystem laden (2018-2024)
+
+```{r}
+#| label: referenz-laden
+ref_ch  <- unique(na.omit(ref_env$projects$KLASSE_CH))
+
+neu_list <- map(2018:2024, function(y) {
+  e <- new.env()
+  load(paste0("../data/", y, "-EFstat-Daten.rda"), envir = e)
+  get(ls(e)[1], envir = e)
+})
+neu_df      <- bind_rows(neu_list)
+all_ref_ch  <- unique(na.omit(neu_df$KLASSE_CH))
+all_ref_iea <- unique(na.omit(neu_df$KLASSE_IEA))
+```
+
+# Ausgangslage Inkompatibilitäten (2010-2017)
+
+```{r}
+#| label: ausgangslage
+compat_summary <- function(df, ref_ch, ref_iea) {
+  df %>%
+    mutate(epoche = case_when(
+      DATENHERKUNFT == "Netstyle" ~ "2010-2014 (CSV)",
+      TRUE                        ~ "2015-2017 (ACCDB)"
+    )) %>%
+    group_by(epoche) %>%
+    summarise(
+      n                = n(),
+      ch_kompatibel    = sum(KLASSE_CH %in% ref_ch, na.rm = TRUE),
+      ch_inkompatibel  = sum(!is.na(KLASSE_CH) & !KLASSE_CH %in% ref_ch),
+      iea_kompatibel   = sum(KLASSE_IEA %in% ref_iea, na.rm = TRUE),
+      iea_inkompatibel = sum(!is.na(KLASSE_IEA) & !KLASSE_IEA %in% ref_iea),
+      .groups          = "drop"
+    )
+}
+
+compat_summary(projects, all_ref_ch, all_ref_iea)
+```
+
+---
+
+# KLASSE_CH bereinigen
+
+## Ausgangslage: Inkompatible CH-Klassen
+
+```{r}
+#| label: ch-ausgangslage
+projects %>%
+  filter(!is.na(KLASSE_CH), !KLASSE_CH %in% all_ref_ch) %>%
+  mutate(quelle = if_else(DATENHERKUNFT == "Netstyle", "CSV", "ACCDB")) %>%
+  group_by(quelle, KLASSE_CH) %>%
+  summarise(n = n(), total_mio = round(sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, 2),
+            .groups = "drop") %>%
+  arrange(quelle, desc(total_mio)) %>%
+  print(n = Inf)
+```
+
+```{r}
+#| label: ch-ref-uebersicht
+tibble(KLASSE_CH = sort(all_ref_ch))
+```
+
+## Schritt CH-1: Whitespace und Encoding bereinigen
+
+```{r}
+#| label: ch-whitespace-check
+projects %>%
+  filter(!is.na(KLASSE_CH), !KLASSE_CH %in% all_ref_ch) %>%
+  mutate(ch_sq = str_squish(KLASSE_CH)) %>%
+  filter(ch_sq %in% all_ref_ch) %>%
+  group_by(KLASSE_CH, ch_sq) %>%
+  summarise(n = n(), .groups = "drop")
+```
+
+```{r}
+#| label: ch-whitespace-fix
+projects <- projects %>%
+  mutate(
+    ch_sq = str_squish(KLASSE_CH),
+    KLASSE_CH = if_else(
+      !is.na(KLASSE_CH) & !KLASSE_CH %in% all_ref_ch & ch_sq %in% all_ref_ch,
+      ch_sq, KLASSE_CH
+    )
+  ) %>%
+  select(-ch_sq)
+
+cat("CH inkompatibel nach Whitespace-Fix:",
+    sum(!is.na(projects$KLASSE_CH) & !projects$KLASSE_CH %in% all_ref_ch), "\n")
+```
+
+## Schritt CH-2: Stauanlagen zuweisen
+
+Verfügbare 2.x-Kategorien im Referenzsystem:
+
+```{r}
+#| label: ch-ref-2x
+tibble(KLASSE_CH = all_ref_ch) %>%
+  filter(str_detect(KLASSE_CH, "^2\\.")) %>%
+  arrange(KLASSE_CH)
+```
+
+```{r}
+#| label: ch-stauanlagen-fix
+wasserkraft_cat <- all_ref_ch[
+  str_detect(all_ref_ch, "^2\\.") & str_detect(str_to_lower(all_ref_ch), "wasser")
+][1]
+cat("Mapping: 2.8 Stauanlagen ->", wasserkraft_cat, "\n")
+
+projects <- projects %>%
+  mutate(KLASSE_CH = if_else(KLASSE_CH == "2.8 Stauanlagen", wasserkraft_cat, KLASSE_CH))
+
+cat("CH inkompatibel nach Stauanlagen-Fix:",
+    sum(!is.na(projects$KLASSE_CH) & !projects$KLASSE_CH %in% all_ref_ch), "\n")
+```
+
+## Schritt CH-3: Prefix-Mapping (dot-notation)
+
+Alte CH-Codes folgen der Punkt-Notation (z.B. `"2.1.3 Industrielle Solarenergienutzung"`). Der vollständige numerische Punkt-Präfix wird extrahiert (also `"2.1.3"`, nicht nur `"2.1"`), sodass nur Codes mit exakt demselben Präfix gematcht werden. Zusätzlich wird nur dann gemappt, wenn der Präfix in ref_ch eindeutig ist (genau 1 Treffer).
+
+```{r}
+#| label: ch-prefix-ref
+ch_ref_df <- tibble(KLASSE_CH = all_ref_ch) %>%
+  mutate(prefix = str_extract(KLASSE_CH, "^[0-9]+(?:\\.[0-9]+)*")) %>%
+  filter(!is.na(prefix)) %>%
+  group_by(prefix) %>%
+  filter(n() == 1) %>%
+  ungroup() %>%
+  rename(neu = KLASSE_CH)
+
+ch_ref_df
+```
+
+```{r}
+#| label: ch-prefix-map
+ch_prefix_map <- projects %>%
+  filter(!is.na(KLASSE_CH), !KLASSE_CH %in% all_ref_ch) %>%
+  distinct(KLASSE_CH) %>%
+  mutate(prefix = str_extract(KLASSE_CH, "^[0-9]+(?:\\.[0-9]+)*")) %>%
+  left_join(ch_ref_df, by = "prefix") %>%
+  filter(!is.na(neu)) %>%
+  select(alt = KLASSE_CH, neu)
+
+cat("Codes automatisch per Prefix gemappt:", nrow(ch_prefix_map), "\n")
+ch_prefix_map
+```
+
+```{r}
+#| label: ch-prefix-fix
+projects <- projects %>%
+  left_join(ch_prefix_map, by = c("KLASSE_CH" = "alt")) %>%
+  mutate(KLASSE_CH = if_else(!is.na(neu), neu, KLASSE_CH)) %>%
+  select(-neu)
+
+cat("CH inkompatibel nach Prefix-Mapping:",
+    sum(!is.na(projects$KLASSE_CH) & !projects$KLASSE_CH %in% all_ref_ch), "\n")
+```
+
+## Zwischenstand KLASSE_CH
+
+```{r}
+#| label: ch-zwischenstand
+compat_summary(projects, all_ref_ch, all_ref_iea) %>%
+  select(epoche, n, ch_kompatibel, ch_inkompatibel)
+```
+
+---
+
+# KLASSE_IEA bereinigen
+
+## Ausgangslage: Inkompatible IEA-Klassen
+
+```{r}
+#| label: iea-ausgangslage
+projects %>%
+  filter(!is.na(KLASSE_IEA), !KLASSE_IEA %in% all_ref_iea) %>%
+  mutate(quelle = if_else(DATENHERKUNFT == "Netstyle", "CSV", "ACCDB")) %>%
+  group_by(quelle, KLASSE_IEA) %>%
+  summarise(n = n(), total_mio = round(sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, 2),
+            .groups = "drop") %>%
+  arrange(quelle, desc(total_mio)) %>%
+  print(n = Inf)
+```
+
+## Schritt IEA-1: Tippfehler beheben
+
+`"69 Unallocaated other power and storage technologies"` enthält einen Tippfehler (doppeltes 'a').
+
+```{r}
+#| label: iea-tippfehler-fix
+projects <- projects %>%
+  mutate(KLASSE_IEA = str_replace(KLASSE_IEA, "Unallocaated", "Unallocated"))
+
+cat("IEA inkompatibel nach Tippfehler-Fix:",
+    sum(!is.na(projects$KLASSE_IEA) & !projects$KLASSE_IEA %in% all_ref_iea), "\n")
+```
+
+## Schritt IEA-2: Direkte manuelle Mappings
+
+Valide IEA-Aggregatkategorien aus älteren Erhebungsjahren, die im aktuellen Schweizer Datensatz nicht vorkommen, aber klare Äquivalente haben:
+
+| Alter Code | Mio. CHF | Ziel |
+|---|---|---|
+| `89 Unallocated` | ~14 | `8 UNALLOCATED` |
+| `72 Basic energy research...` | ~50 | `73 Other` |
+| `37 Other renewable energy sources` | ~7 | `39 Unallocated renewable energy sources` |
+
+
+```{r}
+#| label: iea-manual-fix
+iea_manual_map <- c(
+  "89 Unallocated"                                                           = "8 UNALLOCATED",
+  "72 Basic energy research that cannot be allocated to a specific category" = "73 Other",
+  "37 Other renewable energy sources"                                        = "39 Unallocated renewable energy sources"
+)
+
+projects <- projects %>%
+  mutate(KLASSE_IEA = recode(KLASSE_IEA, !!!iea_manual_map))
+
+cat("IEA inkompatibel nach direkten Mappings:",
+    sum(!is.na(projects$KLASSE_IEA) & !projects$KLASSE_IEA %in% all_ref_iea), "\n")
+```
+
+## Schritt IEA-3: Prefix-Mapping (label-basiert)
+
+Alte IEA-Codes teilen oft den numerischen Präfix mit einem gültigen `all_ref_iea`-Code, haben aber leicht abweichenden Labeltext. Der Präfix (führende Ganzzahl) wird extrahiert; wenn genau ein ref_iea-Eintrag diesen Präfix teilt, wird der alte Label durch den aktuellen ersetzt.
+
+```{r}
+#| label: iea-prefix-map
+iea_ref_df <- tibble(KLASSE_IEA = all_ref_iea) %>%
+  mutate(code = str_extract(KLASSE_IEA, "^[0-9]+")) %>%
+  filter(!is.na(code)) %>%
+  rename(neu = KLASSE_IEA)
+
+# Nur eindeutige Präfixe (1:1 Mapping möglich)
+iea_ref_unique <- iea_ref_df %>%
+  group_by(code) %>%
+  filter(n() == 1) %>%
+  ungroup()
+
+iea_prefix_map <- projects %>%
+  filter(!is.na(KLASSE_IEA), !KLASSE_IEA %in% all_ref_iea) %>%
+  distinct(KLASSE_IEA) %>%
+  mutate(code = str_extract(KLASSE_IEA, "^[0-9]+")) %>%
+  left_join(iea_ref_unique, by = "code") %>%
+  filter(!is.na(neu)) %>%
+  select(alt = KLASSE_IEA, neu)
+
+cat("IEA-Codes per Prefix gemappt:", nrow(iea_prefix_map), "\n")
+iea_prefix_map
+```
+
+```{r}
+#| label: iea-prefix-fix
+projects <- projects %>%
+  left_join(iea_prefix_map, by = c("KLASSE_IEA" = "alt")) %>%
+  mutate(KLASSE_IEA = if_else(!is.na(neu), neu, KLASSE_IEA)) %>%
+  select(-neu)
+
+cat("IEA inkompatibel nach Prefix-Mapping:",
+    sum(!is.na(projects$KLASSE_IEA) & !projects$KLASSE_IEA %in% all_ref_iea), "\n")
+```
+
+## Schritt IEA-4: Verbleibende IEA-Codes analysieren
+
+```{r}
+#| label: iea-remaining-detail
+remaining_iea <- projects %>%
+  filter(!is.na(KLASSE_IEA), !KLASSE_IEA %in% all_ref_iea) %>%
+  mutate(
+    code_num  = str_extract(KLASSE_IEA, "^[0-9]+"),
+    cat2digit = str_sub(code_num, 1, 2),
+    quelle    = if_else(DATENHERKUNFT == "Netstyle", "CSV", "ACCDB")
+  ) %>%
+  group_by(cat2digit, quelle, KLASSE_IEA) %>%
+  summarise(total_mio = round(sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, 2),
+            n = n(), .groups = "drop") %>%
+  arrange(cat2digit, desc(total_mio))
+
+print(remaining_iea, n = Inf)
+```
+
+Verfügbare ref_iea-Codes in denselben Kategoriegruppen (zur Auswahl der Mapping-Ziele):
+
+```{r}
+#| label: iea-ref-per-cat
+affected_cats <- unique(remaining_iea$cat2digit)
+
+tibble(KLASSE_IEA = all_ref_iea) %>%
+  mutate(
+    code_num  = str_extract(KLASSE_IEA, "^[0-9]+"),
+    cat2digit = str_sub(code_num, 1, 2)
+  ) %>%
+  filter(cat2digit %in% affected_cats) %>%
+  arrange(cat2digit, code_num) %>%
+  select(cat2digit, KLASSE_IEA)
+```
+
+Erweitertes manuelles Mapping: spezifischer alter Code wird dem nächsten übergeordneten Unallocated-Code in derselben Kategorie zugewiesen. Zielcodes werden anhand des `iea-ref-per-cat`-Outputs verifiziert.
+
+```{r}
+#| label: iea-extended-fix
+iea_extended_map_raw <- c(
+  # 11x: Industrie-Effizienz
+  "113 Other industry"                               = "119 Unallocated industry",
+  # 14x: Andere Endverbraucher
+  "143 Agriculture and forestry"                     = "149 Other end-use sectors",
+  # 32x: Wind
+  "322 Offshore wind technologies"                   = "329 Unallocated wind energy",
+  # 34x: Bioenergie
+  "342 Production of solid biofuels"                 = "349 Unallocated biofuels",
+  "3413 Algal biofuels"                              = "3419 Unallocated liquid fuel substitutes",
+  # 41x: Kernspaltung
+  "416 Other nuclear fission"                        = "419 Unallocated nuclear fission",
+  "4131 Fissile material recycling"                  = "419 Unallocated nuclear fission",
+  "4149 Unallocated nuclear supporting technologies" = "419 Unallocated nuclear fission",
+  "49 Unallocated nuclear fission and fusion"        = "419 Unallocated nuclear fission",
+  # 42x: Kernfusion
+  "423 Other nuclear fusion"                         = "429 Unallocated nuclear fusion",
+  # 51x/52x: Querschnitt
+  "514 Other infrastructure"                         = "519 Unallocated other cross-cutting technologies",
+  "523 Other applications"                           = "529 Unallocated other end-use sectors",
+  # 61x/62x/63x: Fossile / Grid / Speicher
+  "619 Unallocated electric power generation"        = "619 Unallocated fossil fuel power generation",
+  "6220 Unallocated grid"                            = "629 Unallocated electricity grid",
+  "6314 Other storage"                               = "639 Unallocated energy storage"
+)
+
+# Aktuell inkompatible Codes (nur diese duerfen verändert werden)
+incompat_now <- unique(projects$KLASSE_IEA[
+  !is.na(projects$KLASSE_IEA) & !projects$KLASSE_IEA %in% all_ref_iea
+])
+
+# Nur Mappings anwenden, bei denen:
+# 1. Quellcode aktuell inkompatibel ist (verhindert, dass kompatible Codes veraendert werden)
+# 2. Zielcode in all_ref_iea existiert (verhindert, neue Inkompatibilitaeten zu erzeugen)
+iea_extended_map <- iea_extended_map_raw[
+  names(iea_extended_map_raw) %in% incompat_now &
+  iea_extended_map_raw %in% all_ref_iea
+]
+
+# Zeige anwendbare vs. uebersprungene Mappings
+tibble(
+  quelle = names(iea_extended_map_raw),
+  ziel   = unname(iea_extended_map_raw)
+) %>%
+  mutate(
+    quelle_inkomp = quelle %in% incompat_now,
+    ziel_in_ref   = ziel %in% all_ref_iea,
+    anwendbar     = quelle_inkomp & ziel_in_ref
+  ) %>%
+  arrange(desc(anwendbar))
+```
+
+```{r}
+#| label: iea-extended-apply
+if (length(iea_extended_map) > 0) {
+  projects <- projects %>%
+    mutate(KLASSE_IEA = recode(KLASSE_IEA, !!!iea_extended_map))
+}
+
+cat("Angewandte Mappings:", length(iea_extended_map), "von", length(iea_extended_map_raw), "\n")
+cat("IEA inkompatibel nach erweitertem Mapping:",
+    sum(!is.na(projects$KLASSE_IEA) & !projects$KLASSE_IEA %in% all_ref_iea), "\n")
+```
+
+## Schritt IEA-5: Zielcodes verifizieren und Restmappings
+
+Einige Zielcodes aus `iea_extended_map` existieren möglicherweise nicht in `all_ref_iea` (unterschiedliche Labeltexte). Diese werden hier aufgedeckt und dynamisch auf den nächsten verfügbaren Unallocated-Code in derselben Kategorie gemappt.
+
+```{r}
+#| label: iea-target-check
+# Zielcodes aus dem erweiterten Mapping die nicht in all_ref_iea existieren
+bad_targets <- unique(iea_extended_map[!iea_extended_map %in% all_ref_iea])
+
+if (length(bad_targets) == 0) {
+  cat("Alle Zielcodes existieren in all_ref_iea.\n")
+} else {
+  cat("Zielcodes ohne Treffer in all_ref_iea:\n")
+  print(bad_targets)
+}
+```
+
+```{r}
+#| label: iea-remaining-show
+projects %>%
+  filter(!is.na(KLASSE_IEA), !KLASSE_IEA %in% all_ref_iea) %>%
+  mutate(
+    code_num  = str_extract(KLASSE_IEA, "^[0-9]+"),
+    cat2digit = str_sub(code_num, 1, 2),
+    quelle    = if_else(DATENHERKUNFT == "Netstyle", "CSV", "ACCDB")
+  ) %>%
+  group_by(cat2digit, quelle, KLASSE_IEA) %>%
+  summarise(total_mio = round(sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, 2),
+            n = n(), .groups = "drop") %>%
+  arrange(cat2digit, desc(total_mio)) %>%
+  print(n = Inf)
+```
+
+```{r}
+#| label: iea-fallback-map
+# Hilfsfunktion: naechster Unallocated-Code in all_ref_iea fuer einen Code-String
+find_iea_fallback <- function(code_num, ref) {
+  cat2 <- substr(code_num, 1, 2)
+  cat1 <- substr(code_num, 1, 1)
+  prefixes <- str_extract(ref, "^[0-9]+")
+  # 1. Unallocated im selben 2-stelligen Praefix
+  opts <- ref[grepl(paste0("^", cat2), prefixes) & grepl("unalloc", tolower(ref))]
+  if (length(opts) > 0) return(opts[1])
+  # 2. Letzter Code im selben 2-stelligen Praefix (oft "Unallocated")
+  opts <- ref[grepl(paste0("^", cat2), prefixes)]
+  if (length(opts) > 0) return(opts[length(opts)])
+  # 3. Unallocated im selben 1-stelligen Praefix
+  opts <- ref[grepl(paste0("^", cat1), prefixes) & grepl("unalloc", tolower(ref))]
+  if (length(opts) > 0) return(opts[1])
+  NA_character_
+}
+
+iea_fallback <- projects %>%
+  filter(!is.na(KLASSE_IEA), !KLASSE_IEA %in% all_ref_iea) %>%
+  distinct(KLASSE_IEA) %>%
+  mutate(
+    code     = str_extract(KLASSE_IEA, "^[0-9]+"),
+    fallback = map_chr(code, find_iea_fallback, ref = all_ref_iea)
+  ) %>%
+  filter(!is.na(fallback)) %>%
+  select(alt = KLASSE_IEA, neu = fallback)
+
+cat("Weitere Codes per Fallback gemappt:", nrow(iea_fallback), "\n")
+iea_fallback
+```
+
+```{r}
+#| label: iea-fallback-apply
+projects <- projects %>%
+  left_join(iea_fallback, by = c("KLASSE_IEA" = "alt")) %>%
+  mutate(KLASSE_IEA = if_else(!is.na(neu), neu, KLASSE_IEA)) %>%
+  select(-neu)
+
+cat("IEA inkompatibel nach Fallback-Mapping:",
+    sum(!is.na(projects$KLASSE_IEA) & !projects$KLASSE_IEA %in% all_ref_iea), "\n")
+```
+
+## Zwischenstand KLASSE_IEA
+
+```{r}
+#| label: iea-zwischenstand
+compat_summary(projects, all_ref_ch, all_ref_iea) %>%
+  select(epoche, n, iea_kompatibel, iea_inkompatibel)
+```
+
+---
+
+# Kompatibilitätsübersicht nach allen Schritten
+
+```{r}
+#| label: kompatibilitaet-final
+compat_summary(projects, all_ref_ch, all_ref_iea)
+```
+
+# NA-Bereinigung FINANZBEITRAG
+
+```{r}
+#| label: na-finanzbeitrag
+projects %>%
+  filter(is.na(FINANZBEITRAG)) %>%
+  select(JAHR, DATENHERKUNFT, VERTRAG_TITEL, FINANZQUELLE, KLASSE_CH)
+```
+
+```{r}
+#| label: na-filter
+projects <- projects %>%
+  filter(!is.na(FINANZBEITRAG))
+
+cat("Finale Zeilenzahl:", nrow(projects), "\n")
+cat("Zeitraum:", min(projects$JAHR), "-", max(projects$JAHR), "\n")
+```
+
+---
+
+# EDA: Überblick bereinigter Datensatz
+
+## Forschungsausgaben pro Jahr
+
+```{r}
+#| label: eda-pro-jahr
+projects %>%
+  group_by(JAHR) %>%
+  summarise(total_mio = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, .groups = "drop") %>%
+  ggplot(aes(x = JAHR, y = total_mio)) +
+  geom_col(fill = "steelblue") +
+  labs(title = "Gesamte Forschungsausgaben pro Jahr (2010-2017)",
+       x = "Jahr", y = "Mio. CHF") +
+  theme_minimal()
+```
+
+## Finanzbeitrag pro Jahr nach CH-Oberkategorie
+
+```{r}
+#| label: eda-ch-stacked
+projects %>%
+  mutate(KLASSE_CH_OBER = case_when(
+    str_starts(KLASSE_CH, "1") ~ "Energieeffizienz",
+    str_starts(KLASSE_CH, "2") ~ "Erneuerbare Energien",
+    str_starts(KLASSE_CH, "3") ~ "Kernenergie",
+    str_starts(KLASSE_CH, "4") ~ "Querschnittsthemen",
+    TRUE                       ~ NA_character_
+  )) %>%
+  filter(!is.na(KLASSE_CH_OBER)) %>%
+  group_by(JAHR, KLASSE_CH_OBER) %>%
+  summarise(total_mio = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, .groups = "drop") %>%
+  ggplot(aes(x = factor(JAHR), y = total_mio, fill = KLASSE_CH_OBER)) +
+  geom_col() +
+  labs(x = "Jahr", y = "Finanzbeitrag [Mio. CHF]", fill = "Klasse CH") +
+  theme_minimal()
+```
+
+## Top CH-Kategorien gesamt
+
+```{r}
+#| label: eda-top-ch
+projects %>%
+  filter(!is.na(KLASSE_CH)) %>%
+  group_by(KLASSE_CH) %>%
+  summarise(total_mio = round(sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, 2),
+            n_eintraege = n(), .groups = "drop") %>%
+  slice_max(total_mio, n = 15) %>%
+  arrange(desc(total_mio))
+```
+
+## Finanzquellen
+
+```{r}
+#| label: eda-finanzquellen
+projects %>%
+  group_by(FINANZQUELLE) %>%
+  summarise(total_mio = round(sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, 2),
+            anteil_pct = round(sum(FINANZBEITRAG, na.rm = TRUE) /
+                                 sum(projects$FINANZBEITRAG, na.rm = TRUE) * 100, 1),
+            .groups = "drop") %>%
+  arrange(desc(total_mio))
+```
+
+---
+
+# Zusammenfassung der Massnahmen
+
+```{r}
+#| label: zusammenfassung
+tibble(
+  Schritt = 1:9,
+  Bereich = c("Filter", "Filter", "CH", "CH", "CH", "IEA", "IEA", "IEA", "IEA"),
+  Massnahme = c(
+    "MDB-Daten (BFE_Datenbank) ausschliessen",
+    "Filter: JAHR 2010-2017, FINANZBEITRAG nicht NA",
+    "Whitespace/Encoding in KLASSE_CH bereinigen",
+    "2.8 Stauanlagen -> Wasserkraft-Kategorie (2.x)",
+    "KLASSE_CH Prefix-Mapping (dot-notation) + manuelle Mappings",
+    "Tippfehler: 'Unallocaated' -> 'Unallocated'",
+    "Direkte Mappings: 89->8, 72->73, 37->39",
+    "KLASSE_IEA Prefix-Mapping (eindeutige Praefix-Treffer in all_ref_iea)",
+    "Erweiterte Mappings: spezifische Codes auf uebergeordnete Unallocated-Kategorien"
+  ),
+  Begruendung = c(
+    "Datenlücke 2004-2005 + vollstaendig inkompatibles IEA-System",
+    "Keine verwertbaren Daten ausserhalb dieses Bereichs",
+    "Fuehrende/nachfolgende Leerzeichen in CSV-Quelle",
+    "Stauanlagen sind hydraulische Infrastruktur der Wasserkraft",
+    "Alte Punkt-Notation wird auf aktuellen Label gemappt",
+    "Datenerfassungsfehler in Netstyle-CSV",
+    "Valide IEA-Aggregatkategorien mit direktem Aequivalent",
+    "Identische Codes mit leicht abweichendem Labeltext",
+    "Inhaltlich naechste uebergeordnete Kategorie in aktueller Klassifikation"
+  )
+)
+```
