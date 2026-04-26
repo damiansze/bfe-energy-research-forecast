@@ -6,7 +6,8 @@ renv/
 .Rprofile
 
 # data
-/data
+/data/*
+!/data/data.md
 /EFstat
 EFstat-Analyse_files/
 
