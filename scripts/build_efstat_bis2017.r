@@ -1,14 +1,14 @@
-library(readr)
+library(tidyverse)
 
-# Externe Abhängigkeit für Zugriff auf .mdb/.accdb unter Unix
 MDB_EXPORT <- "/opt/homebrew/bin/mdb-export"
+
+# ── Hilfsfunktionen ──────────────────────────────────────────────────────────
 
 read_mdb_table <- function(db_path, table_name) {
   out <- system2(MDB_EXPORT, args = c(db_path, table_name), stdout = TRUE, stderr = NULL)
   suppressMessages(read_csv(paste(out, collapse = "\n"), show_col_types = FALSE))
 }
 
-# Löst Inkonsistenzen bei Feldnamen über verschiedene Datenbank-Generationen
 col_val <- function(df, ...) {
   for (nm in c(...)) {
     if (nm %in% names(df)) return(df[[nm]])
@@ -20,7 +20,6 @@ parse_mdb_date <- function(x) {
   as.Date(as.character(x), format = "%m/%d/%y %H:%M:%S")
 }
 
-# Schemavorgabe für Merging mit aktuellen Daten (ab 2018)
 target_cols <- c(
   "VERTRAG_TITEL", "VERTRAG_NUMMER", "FORSCHUNGSSTELLE", "INSTITUTION",
   "VERTRAG_BEGINN", "VERTRAG_ENDE", "PROJEKTTYP", "FORSCHUNGSSTAETTE",
@@ -37,14 +36,10 @@ align_cols <- function(df) {
   df[, target_cols, drop = FALSE]
 }
 
-## Import ACCDB (2015–2017)
 read_accdb_data <- function(accdb_path) {
   df <- as.data.frame(read_mdb_table(accdb_path, "tblImportData"))
-  
-  # Datenschutz: Kontaktfelder entfernen
   drop_cols <- c("ID", grep("^KONTAKT_", names(df), value = TRUE))
   df <- df[, setdiff(names(df), drop_cols), drop = FALSE]
-  
   df$VERTRAG_BEGINN            <- parse_mdb_date(df$VERTRAG_BEGINN)
   df$VERTRAG_ENDE              <- parse_mdb_date(df$VERTRAG_ENDE)
   df$OVERHEAD_DEAKTIVIERT      <- as.logical(as.integer(df$OVERHEAD_DEAKTIVIERT))
@@ -52,23 +47,112 @@ read_accdb_data <- function(accdb_path) {
   df$VERTRAG_DEAKTIVIERT       <- as.logical(as.integer(df$VERTRAG_DEAKTIVIERT))
   df$FINANZBEITRAG             <- as.numeric(df$FINANZBEITRAG)
   df$JAHR                      <- as.integer(df$JAHR)
-  
   align_cols(df)
 }
+
+make_fin_rows <- function(base_df, src_df, col1_names, col2_names, year1, year2,
+                          finq_fixed = NULL, finq_col_names = NULL) {
+  result_list <- list()
+  for (i in 1:2) {
+    col_names <- if (i == 1) col1_names else col2_names
+    yr        <- if (i == 1) year1 else year2
+    col_nm    <- col_names[col_names %in% names(src_df)][1]
+    if (is.na(col_nm)) next
+    amt <- suppressWarnings(as.numeric(src_df[[col_nm]]))
+    idx <- !is.na(amt) & amt != 0
+    if (!any(idx)) next
+    r <- base_df[idx, , drop = FALSE]
+    r$FINANZBEITRAG <- amt[idx]
+    r$JAHR <- yr
+    if (!is.null(finq_fixed)) {
+      r$FINANZQUELLE <- finq_fixed
+    } else {
+      finq_col <- finq_col_names[finq_col_names %in% names(src_df)][1]
+      r$FINANZQUELLE <- if (!is.na(finq_col)) src_df[[finq_col]][idx] else NA_character_
+    }
+    result_list[[length(result_list) + 1]] <- r
+  }
+  if (length(result_list) == 0) return(NULL)
+  do.call(rbind, result_list)
+}
+
+process_li_table <- function(df, year1, year2) {
+  base <- data.frame(
+    VERTRAG_TITEL     = col_val(df, "PROJEKTNAME"),
+    VERTRAG_NUMMER    = col_val(df, "BFENR"),
+    FORSCHUNGSSTELLE  = NA_character_,
+    INSTITUTION       = col_val(df, "FIRMA"),
+    VERTRAG_BEGINN    = parse_mdb_date(col_val(df, "STARTDATUM", "PSTART")),
+    VERTRAG_ENDE      = parse_mdb_date(col_val(df, "ENDDATUM",   "PENDE")),
+    PROJEKTTYP        = ifelse(
+      as.integer(col_val(df, "GRUNDLAGENFORSCHUNG", "GRUNDLAGEN")) == 1,
+      "Grundlagenforschung",
+      ifelse(as.integer(col_val(df, "ANGEWANDTEFORSCHUNG", "ANGEWANDT")) == 1,
+             "angewandte Forschung", NA_character_)
+    ),
+    FORSCHUNGSSTAETTE = col_val(df, "FORSCHUNGSSTAETTE"),
+    KLASSE_CH         = col_val(df, "CHNEUFein"),
+    KLASSE_IEA        = col_val(df, "IEANEU", "IEA"),
+    VERTRAG_ACRONYM   = NA_character_,
+    FINANZBEITRAG     = NA_real_,
+    FINANZQUELLE      = NA_character_,
+    JAHR              = NA_integer_,
+    DATENHERKUNFT     = "BFE_Datenbank",
+    URL               = NA_character_,
+    OVERHEAD_DEAKTIVIERT      = FALSE,
+    EIGENLEISTUNG_DEAKTIVIERT = FALSE,
+    VERTRAG_DEAKTIVIERT       = FALSE,
+    PROJEKTID         = as.character(col_val(df, "BFEPROJEKTNR")),
+    VERTRAGSID        = NA_character_,
+    PROGRAMM          = col_val(df, "BFEPROGRAMMNAME", "PROGNAME"),
+    TYPE              = NA_character_,
+    stringsAsFactors  = FALSE
+  )
+  fin_specs <- list(
+    list(c("BFE1"),              c("BFE2"),              "BFE",     NULL),
+    list(c("SRETH1"),            c("SRETH2"),            "ETH-Rat", NULL),
+    list(c("NF1"),               c("NF2"),               "SNF",     NULL),
+    list(c("KTI1"),              c("KTI2"),              "KTI",     NULL),
+    list(c("BBW1"),              c("BBW2"),              "BBW",     NULL),
+    list(c("EU1"),               c("EU2"),               "EU",      NULL),
+    list(c("KANTON1", "KANT1"),  c("KANTON2", "KANT2"), NULL, c("KANTONFINANZQUELLE", "KANTFINQ")),
+    list(c("BUND1"),             c("BUND2"),             NULL, c("BUNDFINANZQUELLE",  "BUNDFINQ")),
+    list(c("WEITERE1", "DIV1"),  c("WEITERE2", "DIV2"), NULL, c("WEITEREFINANZQUELLE", "WEITEREFINQ"))
+  )
+  rows_list <- lapply(fin_specs, function(spec) {
+    make_fin_rows(base, df, spec[[1]], spec[[2]], year1, year2,
+                  finq_fixed = spec[[3]], finq_col_names = spec[[4]])
+  })
+  result <- do.call(rbind, Filter(Negate(is.null), rows_list))
+  if (is.null(result) || nrow(result) == 0) return(NULL)
+  align_cols(result)
+}
+
+find_iea_fallback <- function(code_num, ref) {
+  cat2     <- substr(code_num, 1, 2)
+  cat1     <- substr(code_num, 1, 1)
+  prefixes <- str_extract(ref, "^[0-9]+")
+  opts <- ref[grepl(paste0("^", cat2), prefixes) & grepl("unalloc", tolower(ref))]
+  if (length(opts) > 0) return(opts[1])
+  opts <- ref[grepl(paste0("^", cat2), prefixes)]
+  if (length(opts) > 0) return(opts[length(opts)])
+  opts <- ref[grepl(paste0("^", cat1), prefixes) & grepl("unalloc", tolower(ref))]
+  if (length(opts) > 0) return(opts[1])
+  NA_character_
+}
+
+# ── Rohdaten einlesen ─────────────────────────────────────────────────────────
 
 accdb_2015 <- read_accdb_data("data/Energieforschungsstatistik_2015_v2.2.1.accdb")
 accdb_2016 <- read_accdb_data("data/Energieforschungsstatistik_2016_v1.1.accdb")
 accdb_2017 <- read_accdb_data("data/Energieforschungsstatistik_2017_v1.1.accdb")
 
-## Import CSV (2010–2014)
 csv_raw <- read.csv2(
   "data/Netstyle-bfe-final-export_2010-2014.CSV",
   fileEncoding = "latin1",
   stringsAsFactors = FALSE,
   na.strings = c("", "n/a", "NA")
 )
-
-# Robustheit gegen Encoding-Varianten bei Umlauten
 forst_col <- grep("Forschungsst", names(csv_raw), value = TRUE)[1]
 
 csv_projects <- data.frame(
@@ -97,13 +181,9 @@ csv_projects <- data.frame(
   TYPE                      = NA_character_,
   stringsAsFactors          = FALSE
 )
-
-# Ausschluss von Null-Einträgen zur Bereinigung der Statistik
 csv_projects <- csv_projects[!is.na(csv_projects$FINANZBEITRAG) & csv_projects$FINANZBEITRAG != 0, ]
 
-## Import Legacy MDB (bis 2009)
-mdb_path <- "data/BFE_bis_2009.mdb"
-
+mdb_path  <- "data/BFE_bis_2009.mdb"
 li_tables <- list(
   list(table = "Li_08_09",       year1 = 2008, year2 = 2009),
   list(table = "Li_06_07",       year1 = 2006, year2 = 2007),
@@ -116,203 +196,180 @@ li_tables <- list(
   list(table = "old Li 92 / 93", year1 = 1992, year2 = 1993),
   list(table = "old Li 90 / 91", year1 = 1990, year2 = 1991)
 )
-
-# Wide-to-Long Transformation (alte Tabellen führen 2 Jahre pro Zeile)
-make_fin_rows <- function(base_df, src_df, col1_names, col2_names, year1, year2,
-                          finq_fixed = NULL, finq_col_names = NULL) {
-  result_list <- list()
-  
-  for (i in 1:2) {
-    col_names <- if (i == 1) col1_names else col2_names
-    yr        <- if (i == 1) year1 else year2
-    
-    col_nm <- col_names[col_names %in% names(src_df)][1]  # <-- src_df statt base_df
-    if (is.na(col_nm)) next
-    
-    amt <- suppressWarnings(as.numeric(src_df[[col_nm]]))
-    idx <- !is.na(amt) & amt != 0
-    if (!any(idx)) next
-    
-    r <- base_df[idx, , drop = FALSE]
-    r$FINANZBEITRAG <- amt[idx]
-    r$JAHR <- yr
-    
-    if (!is.null(finq_fixed)) {
-      r$FINANZQUELLE <- finq_fixed
-    } else {
-      finq_col <- finq_col_names[finq_col_names %in% names(src_df)][1]  # <-- src_df
-      r$FINANZQUELLE <- if (!is.na(finq_col)) src_df[[finq_col]][idx] else NA_character_
-    }
-    
-    result_list[[length(result_list) + 1]] <- r
-  }
-  
-  if (length(result_list) == 0) return(NULL)
-  do.call(rbind, result_list)
-}
-
-process_li_table <- function(df, year1, year2) {
-  base <- data.frame(
-    VERTRAG_TITEL     = col_val(df, "PROJEKTNAME"),
-    VERTRAG_NUMMER    = col_val(df, "BFENR"),
-    FORSCHUNGSSTELLE  = NA_character_,
-    INSTITUTION       = col_val(df, "FIRMA"),
-    VERTRAG_BEGINN    = parse_mdb_date(col_val(df, "STARTDATUM", "PSTART")),
-    VERTRAG_ENDE      = parse_mdb_date(col_val(df, "ENDDATUM",   "PENDE")),
-    PROJEKTTYP        = ifelse(
-      as.integer(col_val(df, "GRUNDLAGENFORSCHUNG", "GRUNDLAGEN")) == 1,
-      "Grundlagenforschung",
-      ifelse(
-        as.integer(col_val(df, "ANGEWANDTEFORSCHUNG", "ANGEWANDT")) == 1,
-        "angewandte Forschung",
-        NA_character_
-      )
-    ),
-    FORSCHUNGSSTAETTE = col_val(df, "FORSCHUNGSSTAETTE"),
-    KLASSE_CH         = col_val(df, "CHNEUFein"),
-    KLASSE_IEA        = col_val(df, "IEANEU", "IEA"),
-    VERTRAG_ACRONYM   = NA_character_,
-    FINANZBEITRAG     = NA_real_,
-    FINANZQUELLE      = NA_character_,
-    JAHR              = NA_integer_,
-    DATENHERKUNFT     = "BFE_Datenbank",
-    URL               = NA_character_,
-    OVERHEAD_DEAKTIVIERT      = FALSE,
-    EIGENLEISTUNG_DEAKTIVIERT = FALSE,
-    VERTRAG_DEAKTIVIERT       = FALSE,
-    PROJEKTID         = as.character(col_val(df, "BFEPROJEKTNR")),
-    VERTRAGSID        = NA_character_,
-    PROGRAMM          = col_val(df, "BFEPROGRAMMNAME", "PROGNAME"),
-    TYPE              = NA_character_,
-    stringsAsFactors  = FALSE
-  )
-  
-  fin_specs <- list(
-    list(c("BFE1"),              c("BFE2"),    "BFE",    NULL),
-    list(c("SRETH1"),            c("SRETH2"),  "ETH-Rat", NULL),
-    list(c("NF1"),               c("NF2"),     "SNF",     NULL),
-    list(c("KTI1"),              c("KTI2"),    "KTI",     NULL),
-    list(c("BBW1"),              c("BBW2"),    "BBW",     NULL),
-    list(c("EU1"),               c("EU2"),     "EU",      NULL),
-    list(c("KANTON1", "KANT1"),  c("KANTON2", "KANT2"), NULL, c("KANTONFINANZQUELLE", "KANTFINQ")),
-    list(c("BUND1"),             c("BUND2"),   NULL, c("BUNDFINANZQUELLE", "BUNDFINQ")),
-    list(c("WEITERE1", "DIV1"),  c("WEITERE2", "DIV2"), NULL, c("WEITEREFINANZQUELLE", "WEITEREFINQ"))
-  )
-  
-  rows_list <- lapply(fin_specs, function(spec) {
-    make_fin_rows(base, df, spec[[1]], spec[[2]], year1, year2,  # df neu hinzugefügt
-                  finq_fixed = spec[[3]], finq_col_names = spec[[4]])
-  })
-  
-  result <- do.call(rbind, Filter(Negate(is.null), rows_list))
-  if (is.null(result) || nrow(result) == 0) return(NULL)
-  align_cols(result)
-}
-
 mdb_parts <- lapply(li_tables, function(tbl) {
-  cat("Lese MDB-Tabelle:", tbl$table, "...\n")
-  df <- tryCatch(
-    as.data.frame(read_mdb_table(mdb_path, tbl$table)),
-    error = function(e) { message("Zugriff gescheitert: ", e$message); NULL }
-  )
+  df <- tryCatch(as.data.frame(read_mdb_table(mdb_path, tbl$table)), error = function(e) NULL)
   if (is.null(df) || nrow(df) == 0) return(NULL)
-  
-  tryCatch(
-    process_li_table(df, tbl$year1, tbl$year2),
-    error = function(e) { message("Fehler in ", tbl$table, ": ", e$message); NULL }
-  )
+  tryCatch(process_li_table(df, tbl$year1, tbl$year2), error = function(e) NULL)
 })
-
 mdb_data <- do.call(rbind, Filter(Negate(is.null), mdb_parts))
 
-## Zusammenführung & Export
-projects <- rbind(mdb_data, csv_projects, accdb_2015, accdb_2016, accdb_2017)
+projects_raw <- rbind(mdb_data, csv_projects, accdb_2015, accdb_2016, accdb_2017)
+projects_raw$VERTRAG_BEGINN            <- as.Date(projects_raw$VERTRAG_BEGINN)
+projects_raw$VERTRAG_ENDE              <- as.Date(projects_raw$VERTRAG_ENDE)
+projects_raw$FINANZBEITRAG             <- as.numeric(projects_raw$FINANZBEITRAG)
+projects_raw$JAHR                      <- as.integer(projects_raw$JAHR)
+projects_raw$OVERHEAD_DEAKTIVIERT      <- as.logical(projects_raw$OVERHEAD_DEAKTIVIERT)
+projects_raw$EIGENLEISTUNG_DEAKTIVIERT <- as.logical(projects_raw$EIGENLEISTUNG_DEAKTIVIERT)
+projects_raw$VERTRAG_DEAKTIVIERT       <- as.logical(projects_raw$VERTRAG_DEAKTIVIERT)
 
-projects$VERTRAG_BEGINN            <- as.Date(projects$VERTRAG_BEGINN)
-projects$VERTRAG_ENDE              <- as.Date(projects$VERTRAG_ENDE)
-projects$FINANZBEITRAG             <- as.numeric(projects$FINANZBEITRAG)
-projects$JAHR                      <- as.integer(projects$JAHR)
-projects$OVERHEAD_DEAKTIVIERT      <- as.logical(projects$OVERHEAD_DEAKTIVIERT)
-projects$EIGENLEISTUNG_DEAKTIVIERT <- as.logical(projects$EIGENLEISTUNG_DEAKTIVIERT)
-projects$VERTRAG_DEAKTIVIERT       <- as.logical(projects$VERTRAG_DEAKTIVIERT)
+# ── Filter: MDB ausschliessen, Zeitraum 2010-2017 ────────────────────────────
+# MDB (BFE_Datenbank) wird ausgeschlossen: IEA-Klassifikation vollständig
+# inkompatibel (alte Punkt-Notation, kein automatisches Mapping möglich) und
+# 2004/2005 ohne Daten.
+projects <- projects_raw %>%
+  filter(DATENHERKUNFT != "BFE_Datenbank", JAHR >= 2010, JAHR <= 2017)
 
+cat("Zeilen nach Filter:", nrow(projects), "\n")
 
-# KLASSE_CH Imputation für MDB-Daten (Zahlencode → voller Label)
+# ── Referenzsystem laden (2018-2024) ─────────────────────────────────────────
 
-# Referenz-Mapping aus dem neuesten verfügbaren RDA laden
-ref_env <- new.env()
-load("data/2018-EFstat-Daten.rda", envir = ref_env)
+neu_list <- map(2018:2024, function(y) {
+  e <- new.env()
+  load(paste0("data/", y, "-EFstat-Daten.rda"), envir = e)
+  get(ls(e)[1], envir = e)
+})
+neu_df      <- bind_rows(neu_list)
+all_ref_ch  <- unique(na.omit(neu_df$KLASSE_CH))
+all_ref_iea <- unique(na.omit(neu_df$KLASSE_IEA))
 
-klasse_ch_map <- ref_env$projects %>%
-  dplyr::filter(!is.na(KLASSE_CH)) %>%
-  dplyr::distinct(KLASSE_CH) %>%
-  dplyr::mutate(code = stringr::str_extract(KLASSE_CH, "^[0-9]+\\.[0-9]+(\\.[0-9]+)?")) %>%
-  dplyr::filter(!is.na(code)) %>%
-  dplyr::rename(KLASSE_CH_VOLL = KLASSE_CH)
+# ── KLASSE_CH bereinigen ──────────────────────────────────────────────────────
 
-# Vor Imputation: wie viele MDB-Zeilen haben einen Zahlencode?
-n_vor <- sum(projects$DATENHERKUNFT == "BFE_Datenbank" &
-               !is.na(projects$KLASSE_CH), na.rm = TRUE)
+# CH-1: Whitespace
+projects <- projects %>%
+  mutate(
+    ch_sq     = str_squish(KLASSE_CH),
+    KLASSE_CH = if_else(
+      !is.na(KLASSE_CH) & !KLASSE_CH %in% all_ref_ch & ch_sq %in% all_ref_ch,
+      ch_sq, KLASSE_CH
+    )
+  ) %>%
+  select(-ch_sq)
+
+# CH-2: Stauanlagen -> Wasserkraft-Kategorie
+wasserkraft_cat <- all_ref_ch[
+  str_detect(all_ref_ch, "^2\\.") & str_detect(str_to_lower(all_ref_ch), "wasser")
+][1]
+projects <- projects %>%
+  mutate(KLASSE_CH = if_else(KLASSE_CH == "2.8 Stauanlagen", wasserkraft_cat, KLASSE_CH))
+
+# CH-3: Prefix-Mapping (voller Punkt-Notation-Präfix, nur eindeutige Treffer)
+ch_ref_df <- tibble(KLASSE_CH = all_ref_ch) %>%
+  mutate(prefix = str_extract(KLASSE_CH, "^[0-9]+(?:\\.[0-9]+)*")) %>%
+  filter(!is.na(prefix)) %>%
+  group_by(prefix) %>%
+  filter(n() == 1) %>%
+  ungroup() %>%
+  rename(neu = KLASSE_CH)
+
+ch_prefix_map <- projects %>%
+  filter(!is.na(KLASSE_CH), !KLASSE_CH %in% all_ref_ch) %>%
+  distinct(KLASSE_CH) %>%
+  mutate(prefix = str_extract(KLASSE_CH, "^[0-9]+(?:\\.[0-9]+)*")) %>%
+  left_join(ch_ref_df, by = "prefix") %>%
+  filter(!is.na(neu)) %>%
+  select(alt = KLASSE_CH, neu)
 
 projects <- projects %>%
-  dplyr::left_join(klasse_ch_map, by = c("KLASSE_CH" = "code")) %>%
-  dplyr::mutate(KLASSE_CH = dplyr::if_else(
-    DATENHERKUNFT == "BFE_Datenbank" & !is.na(KLASSE_CH_VOLL),
-    KLASSE_CH_VOLL,
-    KLASSE_CH
-  )) %>%
-  dplyr::select(-KLASSE_CH_VOLL)
+  left_join(ch_prefix_map, by = c("KLASSE_CH" = "alt")) %>%
+  mutate(KLASSE_CH = if_else(!is.na(neu), neu, KLASSE_CH)) %>%
+  select(-neu)
 
-# Nach Imputation: wie viele konnten gematchet werden?
-n_nach <- sum(projects$DATENHERKUNFT == "BFE_Datenbank" &
-                projects$KLASSE_CH %in% klasse_ch_map$KLASSE_CH_VOLL, na.rm = TRUE)
+cat("KLASSE_CH inkompatibel nach allen CH-Schritten:",
+    sum(!is.na(projects$KLASSE_CH) & !projects$KLASSE_CH %in% all_ref_ch), "\n")
 
-cat("KLASSE_CH Imputation MDB: ", n_nach, "von", n_vor, "Codes gematchet\n")
+# ── KLASSE_IEA bereinigen ─────────────────────────────────────────────────────
 
-# KLASSE_CH + KLASSE_IEA: Inkompatible Labels auf neue Labels mappen
-ch_map_ref <- tibble::tibble(KLASSE_CH = unique(na.omit(ref_env$projects$KLASSE_CH))) %>%
-  dplyr::mutate(code = stringr::str_extract(KLASSE_CH, "^[0-9]+\\.[0-9]+(\\.[0-9]+)?")) %>%
-  dplyr::filter(!is.na(code)) %>%
-  dplyr::rename(neu_label = KLASSE_CH)
+# IEA-1: Tippfehler
+projects <- projects %>%
+  mutate(KLASSE_IEA = str_replace(KLASSE_IEA, "Unallocaated", "Unallocated"))
 
-iea_map_ref <- tibble::tibble(KLASSE_IEA = unique(na.omit(ref_env$projects$KLASSE_IEA))) %>%
-  dplyr::mutate(code = stringr::str_extract(KLASSE_IEA, "^[0-9]+")) %>%
-  dplyr::filter(!is.na(code)) %>%
-  dplyr::rename(neu_label = KLASSE_IEA)
+# IEA-2: Direkte manuelle Mappings (valide alte Aggregatkategorien)
+iea_manual_map <- c(
+  "89 Unallocated"                                                           = "8 UNALLOCATED",
+  "72 Basic energy research that cannot be allocated to a specific category" = "73 Other",
+  "37 Other renewable energy sources"                                        = "39 Unallocated renewable energy sources"
+)
+projects <- projects %>%
+  mutate(KLASSE_IEA = recode(KLASSE_IEA, !!!iea_manual_map))
 
-ch_inkomp_map <- projects %>%
-  dplyr::filter(!is.na(KLASSE_CH), !KLASSE_CH %in% ch_map_ref$neu_label) %>%
-  dplyr::distinct(KLASSE_CH) %>%
-  dplyr::mutate(code = stringr::str_extract(KLASSE_CH, "^[0-9]+\\.[0-9]+(\\.[0-9]+)?")) %>%
-  dplyr::left_join(ch_map_ref, by = "code") %>%
-  dplyr::filter(!is.na(neu_label)) %>%
-  dplyr::select(alt = KLASSE_CH, neu = neu_label)
+# IEA-3: Prefix-Mapping (eindeutige Treffer in all_ref_iea)
+iea_ref_unique <- tibble(KLASSE_IEA = all_ref_iea) %>%
+  mutate(code = str_extract(KLASSE_IEA, "^[0-9]+")) %>%
+  filter(!is.na(code)) %>%
+  group_by(code) %>%
+  filter(n() == 1) %>%
+  ungroup() %>%
+  rename(neu = KLASSE_IEA)
 
-iea_inkomp_map <- projects %>%
-  dplyr::filter(!is.na(KLASSE_IEA), !KLASSE_IEA %in% iea_map_ref$neu_label) %>%
-  dplyr::distinct(KLASSE_IEA) %>%
-  dplyr::mutate(code = stringr::str_extract(KLASSE_IEA, "^[0-9]+")) %>%
-  dplyr::left_join(iea_map_ref, by = "code") %>%
-  dplyr::filter(!is.na(neu_label)) %>%
-  dplyr::select(alt = KLASSE_IEA, neu = neu_label)
+iea_prefix_map <- projects %>%
+  filter(!is.na(KLASSE_IEA), !KLASSE_IEA %in% all_ref_iea) %>%
+  distinct(KLASSE_IEA) %>%
+  mutate(code = str_extract(KLASSE_IEA, "^[0-9]+")) %>%
+  left_join(iea_ref_unique, by = "code") %>%
+  filter(!is.na(neu)) %>%
+  select(alt = KLASSE_IEA, neu)
 
 projects <- projects %>%
-  dplyr::left_join(ch_inkomp_map, by = c("KLASSE_CH" = "alt")) %>%
-  dplyr::mutate(KLASSE_CH = dplyr::if_else(!is.na(neu), neu, KLASSE_CH)) %>%
-  dplyr::select(-neu) %>%
-  dplyr::left_join(iea_inkomp_map, by = c("KLASSE_IEA" = "alt")) %>%
-  dplyr::mutate(KLASSE_IEA = dplyr::if_else(!is.na(neu), neu, KLASSE_IEA)) %>%
-  dplyr::select(-neu)
+  left_join(iea_prefix_map, by = c("KLASSE_IEA" = "alt")) %>%
+  mutate(KLASSE_IEA = if_else(!is.na(neu), neu, KLASSE_IEA)) %>%
+  select(-neu)
 
-cat("KLASSE_CH Label-Imputation:", nrow(ch_inkomp_map), "Labels ersetzt\n")
-cat("KLASSE_IEA Label-Imputation:", nrow(iea_inkomp_map), "Labels ersetzt\n")
+# IEA-4: Erweitertes manuelles Mapping (nur wenn Quelle inkompatibel UND Ziel in all_ref_iea)
+iea_extended_map_raw <- c(
+  "113 Other industry"                               = "119 Unallocated industry",
+  "143 Agriculture and forestry"                     = "149 Other end-use sectors",
+  "322 Offshore wind technologies"                   = "329 Unallocated wind energy",
+  "342 Production of solid biofuels"                 = "349 Unallocated biofuels",
+  "3413 Algal biofuels"                              = "3419 Unallocated liquid fuel substitutes",
+  "416 Other nuclear fission"                        = "419 Unallocated nuclear fission",
+  "4131 Fissile material recycling"                  = "419 Unallocated nuclear fission",
+  "4149 Unallocated nuclear supporting technologies" = "419 Unallocated nuclear fission",
+  "49 Unallocated nuclear fission and fusion"        = "419 Unallocated nuclear fission",
+  "423 Other nuclear fusion"                         = "429 Unallocated nuclear fusion",
+  "514 Other infrastructure"                         = "519 Unallocated other cross-cutting technologies",
+  "523 Other applications"                           = "529 Unallocated other end-use sectors",
+  "619 Unallocated electric power generation"        = "619 Unallocated fossil fuel power generation",
+  "6220 Unallocated grid"                            = "629 Unallocated electricity grid",
+  "6314 Other storage"                               = "639 Unallocated energy storage"
+)
+
+incompat_now      <- unique(projects$KLASSE_IEA[!is.na(projects$KLASSE_IEA) & !projects$KLASSE_IEA %in% all_ref_iea])
+iea_extended_map  <- iea_extended_map_raw[
+  names(iea_extended_map_raw) %in% incompat_now &
+  iea_extended_map_raw %in% all_ref_iea
+]
+
+if (length(iea_extended_map) > 0) {
+  projects <- projects %>%
+    mutate(KLASSE_IEA = recode(KLASSE_IEA, !!!iea_extended_map))
+}
+
+# IEA-5: Fallback-Mapping für verbleibende inkompatible Codes
+iea_fallback <- projects %>%
+  filter(!is.na(KLASSE_IEA), !KLASSE_IEA %in% all_ref_iea) %>%
+  distinct(KLASSE_IEA) %>%
+  mutate(
+    code     = str_extract(KLASSE_IEA, "^[0-9]+"),
+    fallback = map_chr(code, find_iea_fallback, ref = all_ref_iea)
+  ) %>%
+  filter(!is.na(fallback)) %>%
+  select(alt = KLASSE_IEA, neu = fallback)
 
 projects <- projects %>%
-  filter(JAHR >= 2006, JAHR <= 2017)
+  left_join(iea_fallback, by = c("KLASSE_IEA" = "alt")) %>%
+  mutate(KLASSE_IEA = if_else(!is.na(neu), neu, KLASSE_IEA)) %>%
+  select(-neu)
 
+cat("KLASSE_IEA inkompatibel nach allen IEA-Schritten:",
+    sum(!is.na(projects$KLASSE_IEA) & !projects$KLASSE_IEA %in% all_ref_iea), "\n")
+
+# ── NA-Bereinigung FINANZBEITRAG ──────────────────────────────────────────────
+# 2 Einträge (ETHZ-Projekte, 2015) ohne Finanzbeitrag werden entfernt.
 projects <- projects %>%
   filter(!is.na(FINANZBEITRAG))
 
-cat("Nach NA-Entfernung FINANZBEITRAG:", nrow(projects), "Zeilen\n")
+cat("Finale Zeilenzahl:", nrow(projects), "\n")
+cat("Zeitraum:", min(projects$JAHR), "-", max(projects$JAHR), "\n")
 
 save(projects, file = "data/bis2017-EFstat-Daten.rda")
+cat("Gespeichert: data/bis2017-EFstat-Daten.rda\n")

@@ -30,8 +30,16 @@ renv::restore()
 
 **3. Daten aufbereiten**
 
-Die Rohdaten sind nicht im Repository enthalten. Sie werden vom BFE zur Verfügung gestellt und müssen manuell in den Ordner `data/` kopiert werden.
-Für mehr Infos zum Bezug, Ablage und Aufbereitung siehe `data/data.md` und `scripts/scripts.md`.
+Die Rohdaten sind nicht im Repository enthalten. Sie werden vom BFE zur Verfügung gestellt und müssen manuell in den Ordner `data/` kopiert werden. Für Details zu Bezug und Ablage siehe `data/data.md`.
+
+Danach einmalig in dieser Reihenfolge ausführen (vom Projekt-Root, z.B. in RStudio):
+
+```r
+source("scripts/prepare_data.r")       # Kontaktspalten entfernen (2018-2024)
+source("scripts/build_efstat_bis2017.r") # Historische Daten 2010-2017 aufbereiten
+```
+
+Details zu beiden Scripts in `scripts/scripts.md`.
 
 ---
 
@@ -47,7 +55,7 @@ scripts/
 eda/
   EFstat-Analyse.qmd                 Explorative Datenanalyse (2018-2024)
   Finanzbeitrag_Einbruchanalyse.qmd  Tiefenanalyse Einbruch 2022
-  Vergleich_bis2017_Folgejahre.qmd   Qualitätsprüfung historische Daten (bis 2017)
+  Aufbereitung_bis2017.qmd           Aufbereitungsentscheidungen historische Daten (2010-2017)
   OECD_IEA.qmd                       OECD RD&D Daten: Analyse und IEA-Abgleich
   EDA.md                             Zusammenfassung EDA-Erkenntnisse
 models/
