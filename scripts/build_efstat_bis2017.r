@@ -371,5 +371,5 @@ projects <- projects %>%
 cat("Finale Zeilenzahl:", nrow(projects), "\n")
 cat("Zeitraum:", min(projects$JAHR), "-", max(projects$JAHR), "\n")
 
-save(projects, file = "data/bis2017-EFstat-Daten.rda")
-cat("Gespeichert: data/bis2017-EFstat-Daten.rda\n")
+save(projects, file = "data/2010-2017-EFstat-Daten.rda")
+cat("Gespeichert: data/2010-2017-EFstat-Daten.rda\n")
