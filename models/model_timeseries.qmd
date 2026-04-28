@@ -1,0 +1,709 @@
+---
+title: "Zeitreihenmodelle: REP & α-Faktor"
+lang: de
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-location: right
+    toc-title: "Inhalt"
+    number-sections: true
+    embed-resources: true
+    smooth-scroll: true
+    theme: flatly
+    fig-width: 10
+    fig-height: 6
+    fig-dpi: 150
+---
+
+```{r}
+#| label: setup
+#| message: false
+#| warning: false
+
+required_pkgs <- c("tidyverse", "forecast", "tseries", "knitr", "scales", "patchwork")
+
+for (pkg in required_pkgs) {
+  if (!requireNamespace(pkg, quietly = TRUE)) {
+    install.packages(pkg, repos = "https://cloud.r-project.org")
+  }
+}
+
+library(tidyverse)
+library(forecast)
+library(tseries)
+library(knitr)
+library(scales)
+library(patchwork)
+
+knitr::opts_chunk$set(warning = FALSE, message = FALSE)
+
+ober_colors <- c(
+  "Energieeffizienz"     = "#E63946",
+  "Erneuerbare Energien" = "#2A9D8F",
+  "Kernenergie"          = "#457B9D",
+  "Querschnittsthemen"   = "#6D597A"
+)
+
+model_colors <- c(
+  "Ist 2024" = "#2C3E50",
+  "Naiv"     = "#ADB5BD",
+  "ETS"      = "#E76F51",
+  "ARIMA"    = "#457B9D",
+  "Theta"    = "#2A9D8F"
+)
+
+theme_efstat <- function(base_size = 13) {
+  theme_minimal(base_size = base_size) %+replace%
+    theme(
+      text               = element_text(color = "#2C3E50"),
+      plot.title         = element_text(face = "bold", size = rel(1.1), hjust = 0,
+                                        margin = margin(b = 6)),
+      plot.subtitle      = element_text(color = "#6C757D", size = rel(0.88),
+                                        margin = margin(b = 10)),
+      axis.title         = element_text(size = rel(0.85)),
+      axis.text          = element_text(size = rel(0.8), color = "#495057"),
+      panel.grid.major.y = element_line(color = "#F1F3F5", linewidth = 0.3),
+      panel.grid.major.x = element_blank(),
+      panel.grid.minor   = element_blank(),
+      legend.position    = "bottom",
+      legend.text        = element_text(size = rel(0.8)),
+      strip.text         = element_text(face = "bold", size = rel(0.85))
+    )
+}
+
+theme_set(theme_efstat())
+```
+
+# Daten
+
+Die REP-Daten kommen aus zwei Quellen. Die Sammeldatei 2010-2017-EFstat-Daten.rda enthält die älteren Jahre 2010 bis 2017 in einem File, im damaligen Format ohne Aufsplittung in REP, OWN, OHC und CRD. Die Spalte TYPE ist hier durchgehend leer, weshalb wir alle Zeilen als REP markieren. Die Jahre 2018 bis 2024 liegen jeweils in einer eigenen .rda-Datei vor und enthalten die getrennten TYPE-Werte.
+
+Insgesamt stehen damit 15 Jahre für REP zur Verfügung (2010 bis 2024). Die α-Faktoren stammen aus der separaten Datei owncontribution-factors.csv des BFE und decken ebenfalls 2010 bis 2024 ab.
+
+```{r}
+#| label: daten-laden
+
+years_individual <- 2018:2024
+
+kontakt_cols <- c(
+  "KONTAKT_ABTEILUNG", "KONTAKT_NAME", "KONTAKT_VORNAME",
+  "KONTAKT_STRASSE", "KONTAKT_PLZ", "KONTAKT_ORT",
+  "KONTAKT_LAND", "KONTAKT_EMAIL"
+)
+
+load_efstat <- function(path) {
+  env <- new.env()
+  load(path, envir = env)
+  df  <- get(ls(env)[1], envir = env)
+  df[, !names(df) %in% kontakt_cols]
+}
+
+# Sammeldatei 2010-2017: TYPE-Spalte ist hier durchgehend NA.
+# Das alte Format kannte noch keine OWN/OHC/CRD-Aufsplittung -> alles ist REP.
+df_2010_2017 <- load_efstat("../data/2010-2017-EFstat-Daten.rda") %>%
+  mutate(TYPE = "REP")
+
+# Einzeldateien 2018-2024
+df_individual <- map(years_individual,
+                     ~load_efstat(paste0("../data/", .x, "-EFstat-Daten.rda"))) %>%
+  bind_rows()
+
+# Diagnose
+cat("2010-2017:", nrow(df_2010_2017), "Zeilen,",
+    n_distinct(df_2010_2017$JAHR), "Jahre\n")
+cat("2018-2024:", nrow(df_individual), "Zeilen,",
+    n_distinct(df_individual$JAHR), "Jahre\n\n")
+
+# Nur gemeinsame Spalten zusammenfuehren
+common_cols <- intersect(names(df_2010_2017), names(df_individual))
+
+efstat_all <- bind_rows(
+  df_2010_2017[, common_cols],
+  df_individual[, common_cols]
+) %>%
+  mutate(
+    JAHR = as.integer(JAHR),
+    TYPE = case_when(
+      TYPE == "original value"                    ~ "REP",
+      TYPE == "own contribution, calculated"      ~ "OWN",
+      TYPE == "overhead compensation, calculated" ~ "OHC",
+      TYPE == "research coordination, calculated" ~ "CRD",
+      TRUE ~ TYPE
+    ),
+    KLASSE_CH_OBER = case_when(
+      str_starts(KLASSE_CH, "1") ~ "Energieeffizienz",
+      str_starts(KLASSE_CH, "2") ~ "Erneuerbare Energien",
+      str_starts(KLASSE_CH, "3") ~ "Kernenergie",
+      str_starts(KLASSE_CH, "4") ~ "Querschnittsthemen",
+      TRUE ~ NA_character_
+    )
+  )
+
+cat(nrow(efstat_all), "Zeilen,", n_distinct(efstat_all$JAHR), "Jahre geladen\n")
+```
+
+```{r}
+#| label: rep-aggregieren
+
+rep_agg <- efstat_all %>%
+  filter(TYPE == "REP", !is.na(KLASSE_CH_OBER)) %>%
+  group_by(JAHR, KLASSE_CH_OBER) %>%
+  summarise(REP_mio = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, .groups = "drop")
+
+train_years <- 2010:2023
+test_year   <- 2024
+
+rep_train <- rep_agg %>% filter(JAHR %in% train_years)
+rep_test  <- rep_agg %>% filter(JAHR == test_year)
+```
+
+```{r}
+#| label: fig-rep-zeitreihen
+#| fig-cap: "REP nach Oberkategorie, 2010–2024"
+
+rep_agg %>%
+  ggplot(aes(x = JAHR, y = REP_mio, color = KLASSE_CH_OBER)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2.5) +
+  scale_color_manual(values = ober_colors) +
+  labs(x = "Jahr", y = "REP [Mio. CHF]", color = NULL,
+       title = "REP pro Oberkategorie",
+       subtitle = "14 Trainingsjahre, Testjahr 2024")
+```
+
+## ACF und PACF
+
+Bevor ARIMA ein Modell wählt, lohnt es sich, zwei Diagnoseplots anzuschauen. ACF (Autocorrelation Function) zeigt, wie stark der Wert eines Jahres mit dem Wert von vor 1, 2, 3 Jahren korreliert. Korrelation reicht von -1 bis +1, wobei +1 perfekte gleichlaufende Bewegung heisst und 0 keine Beziehung.
+
+PACF (Partial Autocorrelation Function) zeigt dasselbe, filtert aber die indirekten Effekte heraus. Wenn der Wert von heute stark mit gestern korreliert und gestern mit vorgestern, dann zeigt die ACF auch eine scheinbare Korrelation zwischen heute und vorgestern. PACF entfernt diesen indirekten Pfad.
+
+Liegen alle Balken innerhalb des blauen Konfidenzbandes, ist die Reihe statistisch nicht von Rauschen zu unterscheiden. Das ist ein Zeichen, dass auto.arima() vermutlich auf ARIMA(0,0,0) zurückfallen wird. Reichen einzelne Balken über das Band hinaus, gibt es eine echte Zeitreihenstruktur, die ein komplexeres Modell rechtfertigt.
+
+In den Plots sieht man, dass Energieeffizienz und Querschnittsthemen praktisch keine Struktur zeigen, alle Balken liegen innerhalb des Bandes. Das passt zur Wahl von ARIMA(0,0,0) für diese Kategorien. Bei Kernenergie überschreitet die ACF bei Lag 1 das Band deutlich, mit langsamem Abfall, was klassisch nach einem AR(1)-Prozess aussieht. Auto.arima wählt trotzdem (0,1,0), weil sein interner Stationaritätstest die Reihe als nicht stationär einstuft und sie differenziert.
+
+```{r}
+#| label: fig-rep-acf-pacf
+#| fig-cap: "ACF und PACF pro Oberkategorie"
+#| fig-height: 8
+
+par(mfrow = c(4, 2), mar = c(3, 4, 3, 1))
+
+for (kat in sort(unique(rep_train$KLASSE_CH_OBER))) {
+  train_data <- rep_train %>%
+    filter(KLASSE_CH_OBER == kat) %>%
+    arrange(JAHR) %>%
+    pull(REP_mio)
+
+  ts_obj <- ts(train_data, start = min(train_years), frequency = 1)
+  acf(ts_obj,  main = paste("ACF -",  kat))
+  pacf(ts_obj, main = paste("PACF -", kat))
+}
+```
+
+# Modelle
+
+Wir vergleichen vier Ansätze. Die Naive Baseline nimmt den letzten beobachteten Wert als Vorhersage. ETS und ARIMA sind die zwei klassischen Standardmodelle für Zeitreihen. Theta ist ein einfacher, robuster Ansatz für kurze Reihen.
+
+ETS (Exponential Smoothing) ist ein gewichteter Mittelwert, bei dem jüngere Werte stärker zählen als ältere. Es wird als ETS(E,T,S) angegeben. E (Error) beschreibt das Rauschen, A für additiv und M für multiplikativ. T (Trend) gibt an, ob es eine Steigung gibt, N für keine und A für eine lineare Steigung. S (Seasonality) beschreibt saisonale Muster und ist bei jährlichen Daten immer N.
+
+Additiv heisst, der Fehler ist gleich gross unabhängig vom Niveau. Bei einem Niveau von 100 oder 1000 schwankt die Reihe etwa um ±10. Multiplikativ heisst, der Fehler wächst mit dem Niveau. Bei 100 sind es ±10, bei 1000 entsprechend ±100.
+
+ARIMA (AutoRegressive Integrated Moving Average) wird als ARIMA(p,d,q) geschrieben. p gibt an, wie viele Vorjahreswerte direkt einfliessen. d gibt an, wie oft die Reihe differenziert wird, um einen Trend zu entfernen. q gibt an, wie stark vergangene Vorhersagefehler nachwirken. ARIMA(0,0,0) ist Mittelwert plus Rauschen. ARIMA(0,1,0) ist ein Random Walk und entspricht der Naive Baseline.
+
+Theta zerlegt eine Zeitreihe in zwei Linien, die unterschiedlich stark geglättet werden, und kombiniert sie wieder. Es ist bei kurzen jährlichen Reihen oft stabiler als ARIMA.
+
+## ADF-Test auf Stationarität
+
+Stationarität bedeutet, dass Mittelwert und Varianz einer Reihe über die Zeit etwa konstant bleiben. ARIMA setzt das voraus. Der Augmented-Dickey-Fuller-Test (ADF) prüft das. Ein p-Wert unter 0.05 spricht für Stationarität, ein p-Wert darüber dagegen.
+
+```{r}
+#| label: rep-adf
+
+adf_results <- rep_agg %>%
+  group_by(KLASSE_CH_OBER) %>%
+  summarise(
+    n     = n(),
+    adf_p = tryCatch(
+      adf.test(ts(REP_mio, start = min(JAHR), frequency = 1))$p.value,
+      error = function(e) NA_real_),
+    .groups = "drop"
+  ) %>%
+  mutate(stationaer = case_when(
+    is.na(adf_p) ~ "Test nicht möglich",
+    adf_p < 0.05 ~ "Ja (p < 0.05)",
+    TRUE         ~ "Nein"
+  ))
+
+adf_results %>%
+  mutate(adf_p = round(adf_p, 3)) %>%
+  kable(col.names = c("Kategorie", "n", "ADF p-Wert", "Stationär"),
+        caption = "ADF-Test auf Stationarität der REP-Reihen")
+```
+
+# REP-Prognose
+
+```{r}
+#| label: rep-naiv
+
+naiv_preds <- rep_train %>%
+  filter(JAHR == 2023) %>%
+  select(KLASSE_CH_OBER, pred_naiv = REP_mio)
+```
+
+```{r}
+#| label: rep-ets
+
+ets_results <- tibble()
+
+for (kat in sort(unique(rep_train$KLASSE_CH_OBER))) {
+  train_data <- rep_train %>%
+    filter(KLASSE_CH_OBER == kat) %>%
+    arrange(JAHR) %>%
+    pull(REP_mio)
+
+  ts_obj  <- ts(train_data, start = min(train_years), frequency = 1)
+  fit_ets <- ets(ts_obj)
+  fc_ets  <- forecast(fit_ets, h = 1)
+  actual  <- rep_test %>% filter(KLASSE_CH_OBER == kat) %>% pull(REP_mio)
+
+  ets_results <- bind_rows(ets_results, tibble(
+    KLASSE_CH_OBER = kat,
+    actual         = actual,
+    pred_ets       = as.numeric(fc_ets$mean),
+    lower_95       = as.numeric(fc_ets$lower[, "95%"]),
+    upper_95       = as.numeric(fc_ets$upper[, "95%"]),
+    ets_model      = fit_ets$method
+  ))
+
+  cat(kat, "->", fit_ets$method, "\n")
+}
+```
+
+```{r}
+#| label: rep-arima
+
+arima_results <- tibble()
+
+for (kat in sort(unique(rep_train$KLASSE_CH_OBER))) {
+  train_data <- rep_train %>%
+    filter(KLASSE_CH_OBER == kat) %>%
+    arrange(JAHR) %>%
+    pull(REP_mio)
+
+  ts_obj    <- ts(train_data, start = min(train_years), frequency = 1)
+  fit_arima <- auto.arima(ts_obj, max.p = 2, max.q = 2, max.d = 1,
+                           seasonal = FALSE, stepwise = FALSE, approximation = FALSE)
+  fc_arima  <- forecast(fit_arima, h = 1)
+  actual    <- rep_test %>% filter(KLASSE_CH_OBER == kat) %>% pull(REP_mio)
+
+  arima_results <- bind_rows(arima_results, tibble(
+    KLASSE_CH_OBER = kat,
+    actual         = actual,
+    pred_arima     = as.numeric(fc_arima$mean),
+    lower_95       = as.numeric(fc_arima$lower[, "95%"]),
+    upper_95       = as.numeric(fc_arima$upper[, "95%"]),
+    arima_order    = paste0("ARIMA(", paste(arimaorder(fit_arima), collapse = ","), ")")
+  ))
+
+  cat(kat, "->", paste0("ARIMA(", paste(arimaorder(fit_arima), collapse = ","), ")"), "\n")
+}
+```
+
+```{r}
+#| label: rep-theta
+
+theta_results <- tibble()
+
+for (kat in sort(unique(rep_train$KLASSE_CH_OBER))) {
+  train_data <- rep_train %>%
+    filter(KLASSE_CH_OBER == kat) %>%
+    arrange(JAHR) %>%
+    pull(REP_mio)
+
+  ts_obj    <- ts(train_data, start = min(train_years), frequency = 1)
+  fit_theta <- thetaf(ts_obj, h = 1)
+  actual    <- rep_test %>% filter(KLASSE_CH_OBER == kat) %>% pull(REP_mio)
+
+  lo <- as.numeric(fit_theta$lower[, ncol(fit_theta$lower)])
+  hi <- as.numeric(fit_theta$upper[, ncol(fit_theta$upper)])
+
+  theta_results <- bind_rows(theta_results, tibble(
+    KLASSE_CH_OBER = kat,
+    actual         = actual,
+    pred_theta     = as.numeric(fit_theta$mean),
+    lower_95       = lo,
+    upper_95       = hi
+  ))
+}
+```
+
+## Ergebnisse REP
+
+```{r}
+#| label: rep-vergleich
+
+results_rep <- ets_results %>%
+  select(KLASSE_CH_OBER, actual, pred_ets) %>%
+  left_join(arima_results %>% select(KLASSE_CH_OBER, pred_arima), by = "KLASSE_CH_OBER") %>%
+  left_join(theta_results %>% select(KLASSE_CH_OBER, pred_theta), by = "KLASSE_CH_OBER") %>%
+  left_join(naiv_preds, by = "KLASSE_CH_OBER") %>%
+  mutate(across(starts_with("pred_"), list(pct = ~(. - actual) / actual * 100)))
+
+results_rep %>%
+  select(KLASSE_CH_OBER, actual, pred_naiv, pred_ets, pred_arima, pred_theta) %>%
+  mutate(across(where(is.numeric), ~round(.x, 1))) %>%
+  kable(col.names = c("Kategorie", "Ist [Mio.]", "Naiv", "ETS", "ARIMA", "Theta"),
+        caption = "REP-Prognosen 2024 [Mio. CHF]")
+```
+
+```{r}
+#| label: fig-rep-vergleich
+#| fig-cap: "Prognose vs. Ist-Wert 2024 pro Oberkategorie"
+
+results_rep %>%
+  select(KLASSE_CH_OBER,
+         `Ist 2024` = actual,
+         Naiv       = pred_naiv,
+         ETS        = pred_ets,
+         ARIMA      = pred_arima,
+         Theta      = pred_theta) %>%
+  pivot_longer(-KLASSE_CH_OBER, names_to = "Modell", values_to = "REP_mio") %>%
+  mutate(Modell = factor(Modell, levels = c("Ist 2024", "Naiv", "ETS", "ARIMA", "Theta"))) %>%
+  ggplot(aes(x = KLASSE_CH_OBER, y = REP_mio, fill = Modell)) +
+  geom_col(position = position_dodge(width = 0.85), width = 0.8) +
+  geom_text(aes(label = round(REP_mio, 1)),
+            position = position_dodge(width = 0.85), vjust = -0.4, size = 2.8, color = "#495057") +
+  scale_fill_manual(values = model_colors) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.13))) +
+  labs(x = NULL, y = "REP [Mio. CHF]", fill = NULL,
+       title = "Modellvergleich: Prognose 2024")
+```
+
+```{r}
+#| label: fig-rep-fehler
+#| fig-cap: "Vorhersagefehler in Prozent pro Kategorie und Modell"
+
+results_rep %>%
+  select(KLASSE_CH_OBER,
+         Naiv  = pred_naiv_pct,
+         ETS   = pred_ets_pct,
+         ARIMA = pred_arima_pct,
+         Theta = pred_theta_pct) %>%
+  pivot_longer(-KLASSE_CH_OBER, names_to = "Modell", values_to = "Fehler_pct") %>%
+  ggplot(aes(x = KLASSE_CH_OBER, y = Fehler_pct, fill = Modell)) +
+  geom_col(position = position_dodge(width = 0.85), width = 0.8) +
+  geom_hline(yintercept = 0, linewidth = 0.5) +
+  scale_fill_manual(values = model_colors) +
+  labs(x = NULL, y = "Fehler [%]", fill = NULL,
+       title = "Vorhersagefehler pro Kategorie und Modell")
+```
+
+```{r}
+#| label: rep-fehlermetriken
+
+calc_metrics <- function(actual, predicted, name) {
+  errors <- predicted - actual
+  tibble(
+    Modell        = name,
+    `RMSE [Mio.]` = round(sqrt(mean(errors^2)), 2),
+    `MAE [Mio.]`  = round(mean(abs(errors)), 2),
+    `MAPE [%]`    = round(mean(abs(errors / actual)) * 100, 1)
+  )
+}
+
+bind_rows(
+  calc_metrics(results_rep$actual, results_rep$pred_naiv,  "Naiv"),
+  calc_metrics(results_rep$actual, results_rep$pred_ets,   "ETS"),
+  calc_metrics(results_rep$actual, results_rep$pred_arima, "ARIMA"),
+  calc_metrics(results_rep$actual, results_rep$pred_theta, "Theta")
+) %>%
+  kable(caption = "Fehlermetriken REP-Prognose, Testjahr 2024")
+```
+
+RMSE (Root Mean Squared Error) und MAE (Mean Absolute Error) messen den durchschnittlichen Vorhersagefehler in Mio. CHF. RMSE bestraft grosse Fehler stärker als kleine, MAE behandelt sie gleich. MAPE (Mean Absolute Percentage Error) ist derselbe Fehler in Prozent vom Ist-Wert und macht Kategorien unterschiedlicher Grösse vergleichbar.
+
+```{r}
+#| label: fig-rep-ci
+#| fig-cap: "95%-Konfidenzintervalle der Prognosen, Kreuz = Ist-Wert 2024"
+
+ci_data <- bind_rows(
+  ets_results   %>% select(KLASSE_CH_OBER, actual, pred = pred_ets,   lower_95, upper_95) %>% mutate(Modell = "ETS"),
+  arima_results %>% select(KLASSE_CH_OBER, actual, pred = pred_arima, lower_95, upper_95) %>% mutate(Modell = "ARIMA"),
+  theta_results %>% select(KLASSE_CH_OBER, actual, pred = pred_theta, lower_95, upper_95) %>% mutate(Modell = "Theta")
+)
+
+ci_data %>%
+  ggplot(aes(x = KLASSE_CH_OBER, color = Modell)) +
+  geom_errorbar(aes(ymin = lower_95, ymax = upper_95),
+                width = 0.25, linewidth = 0.8,
+                position = position_dodge(width = 0.6)) +
+  geom_point(aes(y = pred), size = 3, position = position_dodge(width = 0.6)) +
+  geom_point(aes(y = actual), shape = 4, size = 4, color = "#2C3E50", stroke = 1.5) +
+  scale_color_manual(values = model_colors) +
+  labs(x = NULL, y = "REP [Mio. CHF]", color = NULL,
+       title = "95%-Konfidenzintervalle der Modelle") +
+  coord_flip()
+```
+
+Das 95%-Konfidenzintervall zeigt den Bereich, in dem der wahre Wert mit 95% Wahrscheinlichkeit liegen sollte. Je breiter das Intervall, desto unsicherer ist die Vorhersage. Bei Energieeffizienz fällt das Theta-Intervall extrem breit aus (etwa 0 bis 220 Mio.), weil Theta die hohe Varianz vom 2014-Spike voll in die Unsicherheit einrechnet.
+
+## Interpretation
+
+Bei Energieeffizienz wird die Prognose durch den Spike 2014 (305 Mio. CHF) verzerrt. ARIMA überschätzt mit 143 Mio. deutlich, während Naiv, ETS und Theta zwischen 109 und 117 Mio. liegen, nahe am Ist-Wert 115. Bei Erneuerbaren Energien überschätzen alle Modelle den Ist-Wert (77 Mio.) um 13 bis 24 Mio., weil keiner den Rückgang nach 2020 ausreichend erfasst. Bei Kernenergie und Querschnittsthemen sind alle Modelle innerhalb weniger Prozent.
+
+Die Naive Baseline bleibt damit als Standardansatz für REP geeignet. ETS und Theta sind etwa gleich gut, ARIMA reagiert empfindlich auf den 2014-Spike.
+
+# α-Faktor-Prognose
+
+```{r}
+#| label: alpha-daten
+
+alpha_raw <- read_csv("../data/owncontribution-factors.csv",
+                       locale = locale(encoding = "latin1"),
+                       show_col_types = FALSE)
+
+alpha <- alpha_raw %>%
+  mutate(
+    KLASSE_CH = str_replace_all(KLASSE_CH, "Ã¤", "ä") %>%
+                str_replace_all("Ã¶", "ö") %>%
+                str_replace_all("Ã¼", "ü") %>%
+                str_replace_all("Ã\u0084", "Ä") %>%
+                str_replace_all("Ã\u0096", "Ö") %>%
+                str_replace_all("Ã\u009C", "Ü"),
+    KLASSE_CH_OBER = case_when(
+      str_starts(KLASSE_CH, "1") ~ "Energieeffizienz",
+      str_starts(KLASSE_CH, "2") ~ "Erneuerbare Energien",
+      str_starts(KLASSE_CH, "3") ~ "Kernenergie",
+      str_starts(KLASSE_CH, "4") ~ "Querschnittsthemen",
+      TRUE ~ "Unbekannt"
+    )
+  )
+
+# Extremwerte ausschliessen (negativ oder > 5): strukturelle Anomalien
+alpha_clean <- alpha %>% filter(EIGENMITTEL > 0, EIGENMITTEL <= 5)
+
+cat("α-Daten:", nrow(alpha_clean), "Zeilen,",
+    n_distinct(alpha_clean$KLASSE_CH), "Unterkategorien,",
+    n_distinct(alpha_clean$FORSCHUNGSSTAETTE), "Forschungsstätten,",
+    "Jahre:", min(alpha_clean$JAHR), "bis", max(alpha_clean$JAHR), "\n")
+```
+
+```{r}
+#| label: alpha-split
+
+test_year_alpha <- max(alpha_clean$JAHR)
+
+# Nur Zellen mit mind. 4 Trainingsjahren und Datenpunkt im Testjahr
+alpha_cells <- alpha_clean %>%
+  group_by(KLASSE_CH, FORSCHUNGSSTAETTE) %>%
+  filter(any(JAHR == test_year_alpha),
+         sum(JAHR < test_year_alpha) >= 4) %>%
+  ungroup()
+
+train_alpha <- alpha_cells %>% filter(JAHR < test_year_alpha)
+test_alpha  <- alpha_cells %>% filter(JAHR == test_year_alpha)
+
+cat("Testjahr:", test_year_alpha,
+    "| Training:", nrow(train_alpha), "Obs.",
+    "| Test:", nrow(test_alpha), "Zellen\n")
+```
+
+Modelliert wird auf Zellebene, also pro Kombination aus KLASSE_CH und FORSCHUNGSSTAETTE. Eine Zelle entspricht einer Zeitreihe.
+
+```{r}
+#| label: alpha-zellstruktur
+
+cell_stats <- alpha_clean %>%
+  group_by(KLASSE_CH, FORSCHUNGSSTAETTE) %>%
+  summarise(n_jahre = n(), cv = sd(EIGENMITTEL) / mean(EIGENMITTEL), .groups = "drop")
+
+cell_stats %>%
+  group_by(n_jahre_klasse = cut(n_jahre, breaks = c(0, 3, 5, 8, 10, 15, Inf),
+                                labels = c("1-3", "4-5", "6-8", "9-10", "11-15", ">15"))) %>%
+  summarise(n_zellen = n(), .groups = "drop") %>%
+  kable(col.names = c("Anzahl Jahre", "Anzahl Zellen"),
+        caption = "Zeitreihenlänge pro Zelle (KLASSE_CH x FORSCHUNGSSTAETTE)")
+```
+
+## Modelle
+
+Wir vergleichen dieselben vier Modelle wie bei REP, also Naiv, ETS, ARIMA und Theta.
+
+```{r}
+#| label: alpha-baselines
+
+cells <- test_alpha %>% distinct(KLASSE_CH, FORSCHUNGSSTAETTE)
+
+# Naive: Vorjahreswert
+naive_alpha <- train_alpha %>%
+  filter(JAHR == test_year_alpha - 1) %>%
+  select(KLASSE_CH, FORSCHUNGSSTAETTE, pred_naive = EIGENMITTEL)
+```
+
+```{r}
+#| label: alpha-ets
+
+ets_alpha  <- tibble()
+ets_models <- character()
+
+for (i in seq_len(nrow(cells))) {
+  kl <- cells$KLASSE_CH[i]
+  fs <- cells$FORSCHUNGSSTAETTE[i]
+
+  train_cell <- train_alpha %>% filter(KLASSE_CH == kl, FORSCHUNGSSTAETTE == fs) %>% arrange(JAHR)
+  test_cell  <- test_alpha  %>% filter(KLASSE_CH == kl, FORSCHUNGSSTAETTE == fs)
+  if (nrow(train_cell) < 4 || nrow(test_cell) == 0) next
+
+  ts_obj <- ts(train_cell$EIGENMITTEL, start = min(train_cell$JAHR), frequency = 1)
+  fit    <- tryCatch(ets(ts_obj), error = function(e) NULL)
+  if (is.null(fit)) next
+
+  fc <- forecast(fit, h = 1)
+  ets_alpha  <- bind_rows(ets_alpha, tibble(
+    KLASSE_CH = kl, FORSCHUNGSSTAETTE = fs,
+    pred_ets  = as.numeric(fc$mean)
+  ))
+  ets_models <- c(ets_models, fit$method)
+}
+
+cat("ETS gefittet:", nrow(ets_alpha), "Zellen\n")
+```
+
+```{r}
+#| label: alpha-arima
+
+arima_alpha  <- tibble()
+arima_orders <- character()
+
+for (i in seq_len(nrow(cells))) {
+  kl <- cells$KLASSE_CH[i]
+  fs <- cells$FORSCHUNGSSTAETTE[i]
+
+  train_cell <- train_alpha %>% filter(KLASSE_CH == kl, FORSCHUNGSSTAETTE == fs) %>% arrange(JAHR)
+  test_cell  <- test_alpha  %>% filter(KLASSE_CH == kl, FORSCHUNGSSTAETTE == fs)
+  if (nrow(train_cell) < 4 || nrow(test_cell) == 0) next
+
+  ts_obj <- ts(train_cell$EIGENMITTEL, start = min(train_cell$JAHR), frequency = 1)
+  fit    <- tryCatch(
+    auto.arima(ts_obj, max.p = 2, max.q = 2, max.d = 1,
+               seasonal = FALSE, stepwise = FALSE, approximation = FALSE),
+    error = function(e) NULL
+  )
+  if (is.null(fit)) next
+
+  fc           <- forecast(fit, h = 1)
+  order_str    <- paste0("(", paste(arimaorder(fit), collapse = ","), ")")
+  arima_alpha  <- bind_rows(arima_alpha, tibble(
+    KLASSE_CH = kl, FORSCHUNGSSTAETTE = fs,
+    pred_arima = as.numeric(fc$mean)
+  ))
+  arima_orders <- c(arima_orders, order_str)
+}
+
+cat("ARIMA gefittet:", nrow(arima_alpha), "Zellen\n")
+```
+
+```{r}
+#| label: alpha-theta
+
+theta_alpha <- tibble()
+
+for (i in seq_len(nrow(cells))) {
+  kl <- cells$KLASSE_CH[i]
+  fs <- cells$FORSCHUNGSSTAETTE[i]
+
+  train_cell <- train_alpha %>% filter(KLASSE_CH == kl, FORSCHUNGSSTAETTE == fs) %>% arrange(JAHR)
+  test_cell  <- test_alpha  %>% filter(KLASSE_CH == kl, FORSCHUNGSSTAETTE == fs)
+  if (nrow(train_cell) < 4 || nrow(test_cell) == 0) next
+
+  ts_obj <- ts(train_cell$EIGENMITTEL, start = min(train_cell$JAHR), frequency = 1)
+  fc     <- tryCatch(thetaf(ts_obj, h = 1), error = function(e) NULL)
+  if (is.null(fc)) next
+
+  theta_alpha <- bind_rows(theta_alpha, tibble(
+    KLASSE_CH = kl, FORSCHUNGSSTAETTE = fs,
+    pred_theta = as.numeric(fc$mean)
+  ))
+}
+
+cat("Theta gefittet:", nrow(theta_alpha), "Zellen\n")
+```
+
+## Ergebnisse α
+
+```{r}
+#| label: alpha-eval
+
+alpha_eval <- test_alpha %>%
+  select(KLASSE_CH, FORSCHUNGSSTAETTE, KLASSE_CH_OBER, actual = EIGENMITTEL) %>%
+  left_join(naive_alpha, by = c("KLASSE_CH", "FORSCHUNGSSTAETTE")) %>%
+  left_join(ets_alpha,   by = c("KLASSE_CH", "FORSCHUNGSSTAETTE")) %>%
+  left_join(arima_alpha, by = c("KLASSE_CH", "FORSCHUNGSSTAETTE")) %>%
+  left_join(theta_alpha, by = c("KLASSE_CH", "FORSCHUNGSSTAETTE")) %>%
+  filter(!is.na(pred_naive), !is.na(pred_ets), !is.na(pred_arima), !is.na(pred_theta))
+
+cat("Zellen mit vollständigen Vorhersagen:", nrow(alpha_eval), "\n")
+```
+
+```{r}
+#| label: alpha-metrics
+
+calc_m <- function(actual, predicted, name) {
+  valid <- !is.na(predicted)
+  err   <- predicted[valid] - actual[valid]
+  tibble(
+    Modell = name,
+    n      = sum(valid),
+    RMSE   = round(sqrt(mean(err^2)), 4),
+    MAE    = round(mean(abs(err)), 4),
+    `R²`   = round(1 - sum(err^2) / sum((actual[valid] - mean(actual[valid]))^2), 3)
+  )
+}
+
+bind_rows(
+  calc_m(alpha_eval$actual, alpha_eval$pred_naive, "Naiv (Vorjahr)"),
+  calc_m(alpha_eval$actual, alpha_eval$pred_ets,   "ETS"),
+  calc_m(alpha_eval$actual, alpha_eval$pred_arima, "ARIMA"),
+  calc_m(alpha_eval$actual, alpha_eval$pred_theta, "Theta")
+) %>%
+  kable(caption = "Fehlermetriken α-Prognose, Testjahr")
+```
+
+R² gibt an, welcher Anteil der Varianz vom Modell erklärt wird. R² = 1 ist perfekte Vorhersage, R² = 0 entspricht dem Mittelwert, R² < 0 ist schlechter als der Mittelwert.
+
+```{r}
+#| label: fig-alpha-metrics
+#| fig-cap: "RMSE und MAE der α-Modelle"
+
+bind_rows(
+  calc_m(alpha_eval$actual, alpha_eval$pred_naive, "Naiv"),
+  calc_m(alpha_eval$actual, alpha_eval$pred_ets,   "ETS"),
+  calc_m(alpha_eval$actual, alpha_eval$pred_arima, "ARIMA"),
+  calc_m(alpha_eval$actual, alpha_eval$pred_theta, "Theta")
+) %>%
+  select(Modell, RMSE, MAE) %>%
+  pivot_longer(-Modell, names_to = "Metrik", values_to = "Wert") %>%
+  mutate(Modell = fct_reorder(Modell, Wert)) %>%
+  ggplot(aes(x = Wert, y = Modell, fill = Metrik)) +
+  geom_col(position = position_dodge(width = 0.7), width = 0.6) +
+  geom_text(aes(label = round(Wert, 4)),
+            position = position_dodge(width = 0.7), hjust = -0.1, size = 3.2) +
+  scale_fill_manual(values = c("RMSE" = "#457B9D", "MAE" = "#E76F51")) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.22))) +
+  labs(x = "Fehler (α-Skala)", y = NULL, fill = NULL,
+       title = "Modellvergleich α-Faktor (Zellebene)")
+```
+
+## Interpretation
+
+Die Naive Baseline gewinnt klar bei beiden Metriken. RMSE liegt bei 0.21, MAE bei 0.16. ETS und Theta liegen mit RMSE 0.26 und MAE 0.20 dahinter. ARIMA ist mit RMSE 0.30 und MAE 0.23 das schwächste Modell. Die häufige Wahl von ARIMA(0,0,0) zeigt, dass das Modell in vielen Zellen keine Zeitreihenstruktur findet und auf den Mittelwert zurückfällt.
+
+Für die Praxis bleibt der Vorjahreswert der robusteste Ansatz für die α-Prognose. Komplexere Modelle bringen im Mittel keine Verbesserung.
+
+```{r}
+#| label: session-info
+
+cat("Datum:", format(Sys.time(), "%Y-%m-%d %H:%M"), "\n")
+sessionInfo()
+```
