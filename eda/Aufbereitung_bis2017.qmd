@@ -70,6 +70,41 @@ read_accdb_data <- function(accdb_path) {
   align_cols(df)
 }
 
+# Berechnet eine Finanzkomponente (OHC/OWN/CRD) als neue Zeilen via Faktortabelle.
+# deact_col: Spalte die TRUE bedeutet "deaktiviert" → diese Zeilen werden übersprungen.
+make_component <- function(base_df, factor_df, join_keys, factor_col, type_label, deact_col = NULL) {
+  rows <- base_df
+  if (!is.null(deact_col))
+    rows <- rows[!is.na(rows[[deact_col]]) & !rows[[deact_col]], , drop = FALSE]
+  fdf <- factor_df[, c(join_keys, factor_col), drop = FALSE]
+  names(fdf)[names(fdf) == factor_col] <- ".f"
+  merged <- merge(rows, fdf, by = join_keys, all = FALSE)
+  merged <- merged[!is.na(merged$.f) & merged$.f > 0, , drop = FALSE]
+  if (nrow(merged) == 0) return(NULL)
+  merged$FINANZBEITRAG <- merged$FINANZBEITRAG * merged$.f
+  merged$TYPE <- type_label
+  merged$.f <- NULL
+  merged[, names(base_df), drop = FALSE]
+}
+
+# Liest REP-Zeilen aus einer ACCDB und berechnet OHC/OWN/CRD aus den enthaltenen Faktortabellen.
+compute_components <- function(accdb_path, rep_df) {
+  rep_df$TYPE <- "REP"
+  ohc_f <- as.data.frame(read_mdb_table(accdb_path, "tblOverheadCompensationFactors"))
+  own_f <- as.data.frame(read_mdb_table(accdb_path, "tblOwnContributionFactors"))
+  crd_f <- as.data.frame(read_mdb_table(accdb_path, "tblCoordinationCostFactors"))
+  ohc_f$OVERHEAD    <- as.numeric(ohc_f$OVERHEAD);    ohc_f$JAHR <- as.integer(ohc_f$JAHR)
+  own_f$EIGENMITTEL <- as.numeric(own_f$EIGENMITTEL); own_f$JAHR <- as.integer(own_f$JAHR)
+  crd_f$OVERHEAD    <- as.numeric(crd_f$OVERHEAD);    crd_f$JAHR <- as.integer(crd_f$JAHR)
+  ohc_rows <- make_component(rep_df, ohc_f, c("FINANZQUELLE", "JAHR"),
+                             "OVERHEAD", "OHC", "OVERHEAD_DEAKTIVIERT")
+  own_rows <- make_component(rep_df, own_f, c("FORSCHUNGSSTAETTE", "KLASSE_CH", "JAHR"),
+                             "EIGENMITTEL", "OWN", "EIGENLEISTUNG_DEAKTIVIERT")
+  crd_rows <- make_component(rep_df, crd_f, c("FORSCHUNGSSTELLE", "FINANZQUELLE", "JAHR"),
+                             "OVERHEAD", "CRD")
+  do.call(rbind, Filter(Negate(is.null), list(rep_df, ohc_rows, own_rows, crd_rows)))
+}
+
 make_fin_rows <- function(base_df, src_df, col1_names, col2_names, year1, year2,
                           finq_fixed = NULL, finq_col_names = NULL) {
   result_list <- list()
@@ -159,6 +194,44 @@ accdb_2016 <- read_accdb_data("../data/Energieforschungsstatistik_2016_v1.1.accd
 accdb_2017 <- read_accdb_data("../data/Energieforschungsstatistik_2017_v1.1.accdb")
 ```
 
+## Finanzkomponenten für 2015–2017
+
+Die ACCDB-Dateien enthalten drei Faktortabellen, aus denen OHC, OWN und CRD berechnet werden können, genau wie in den Folgejahren (2018–2024):
+
+| Komponente | Faktortabelle | Joinschlüssel | Formel | Bedingung |
+|---|---|---|---|---|
+| OHC | `tblOverheadCompensationFactors` | FINANZQUELLE × JAHR | REP × OVERHEAD | `OVERHEAD_DEAKTIVIERT = FALSE` |
+| OWN | `tblOwnContributionFactors` | FORSCHUNGSSTAETTE × KLASSE_CH × JAHR | REP × EIGENMITTEL | `EIGENLEISTUNG_DEAKTIVIERT = FALSE` |
+| CRD | `tblCoordinationCostFactors` | FORSCHUNGSSTELLE × FINANZQUELLE × JAHR | REP × OVERHEAD | — |
+
+```{r}
+#| label: accdb-faktoren-uebersicht
+ohc_ex <- as.data.frame(read_mdb_table("../data/Energieforschungsstatistik_2017_v1.1.accdb",
+                                        "tblOverheadCompensationFactors"))
+crd_ex <- as.data.frame(read_mdb_table("../data/Energieforschungsstatistik_2017_v1.1.accdb",
+                                        "tblCoordinationCostFactors"))
+own_ex <- as.data.frame(read_mdb_table("../data/Energieforschungsstatistik_2017_v1.1.accdb",
+                                        "tblOwnContributionFactors"))
+
+cat("OHC-Faktoren 2017 (nur SNF hat Overhead ≠ 0):\n")
+print(ohc_ex)
+cat("\nCRD-Faktoren 2017:\n")
+print(crd_ex)
+cat("\nOWN-Faktoren 2017 (Stichprobe, erste 5 Zeilen):\n")
+print(head(own_ex[own_ex$JAHR == 2017, ], 5))
+```
+
+```{r}
+#| label: accdb-komponenten-berechnen
+#| message: false
+accdb_2015 <- compute_components("../data/Energieforschungsstatistik_2015_v2.2.1.accdb", accdb_2015)
+accdb_2016 <- compute_components("../data/Energieforschungsstatistik_2016_v1.1.accdb", accdb_2016)
+accdb_2017 <- compute_components("../data/Energieforschungsstatistik_2017_v1.1.accdb", accdb_2017)
+
+cat("TYPE-Verteilung ACCDB 2015-2017 nach Komponentenberechnung:\n")
+print(table(rbind(accdb_2015, accdb_2016, accdb_2017)$TYPE))
+```
+
 ```{r}
 #| label: csv-lesen
 csv_raw <- read.csv2(
@@ -187,17 +260,63 @@ csv_projects <- data.frame(
   JAHR                      = as.integer(csv_raw$Jahr),
   DATENHERKUNFT             = "Netstyle",
   URL                       = csv_raw$Website,
-  OVERHEAD_DEAKTIVIERT      = FALSE,
-  EIGENLEISTUNG_DEAKTIVIERT = FALSE,
+  OVERHEAD_DEAKTIVIERT      = NA,
+  EIGENLEISTUNG_DEAKTIVIERT = csv_raw$Eigenmittel == "Nein",
   VERTRAG_DEAKTIVIERT       = FALSE,
   PROJEKTID                 = as.character(csv_raw$Projektbogen),
   VERTRAGSID                = NA_character_,
   PROGRAMM                  = NA_character_,
-  TYPE                      = NA_character_,
+  TYPE                      = "REP",
   stringsAsFactors          = FALSE
 )
 
 csv_projects <- csv_projects[!is.na(csv_projects$FINANZBEITRAG) & csv_projects$FINANZBEITRAG != 0, ]
+```
+
+Die CSV-Spalte `Eigenmittel` (Ja/Nein) entspricht direkt `EIGENLEISTUNG_DEAKTIVIERT` (Nein = deaktiviert = TRUE). `OVERHEAD_DEAKTIVIERT` fehlt im CSV.
+
+OWN kann über `owncontribution-factors.csv` (deckt 2010–2024 ab) berechnet werden, sofern FORSCHUNGSSTAETTE gemappt werden kann (CSV nutzt Vollnamen, Faktordatei Kürzel):
+
+```{r}
+#| label: csv-own-berechnen
+own_f_csv <- read.csv("../EFstat/2024/Auswertung/owncontribution-factors.csv",
+                       fileEncoding = "UTF-8", stringsAsFactors = FALSE)
+own_f_csv$EIGENMITTEL <- as.numeric(own_f_csv$EIGENMITTEL)
+own_f_csv$JAHR        <- as.integer(own_f_csv$JAHR)
+
+csv_forst_map <- c(
+  "ETH Zürich" = "ETHZ", "EPF Lausanne" = "EPFL",
+  "Berner Fachhochschule" = "BFH",
+  "Fachhochschule Nordwestschweiz" = "FHNW",
+  "Fachhochschule Ostschweiz" = "FHO",
+  "Haute Ecole Spécialisée de Suisse occidentale" = "HES-SO",
+  "Hochschule Luzern" = "HSLU",
+  "Scuola universitaria professionale della Svizzera italiana" = "SUPSI",
+  "Università della Svizzera italiana" = "USI",
+  "Universität Basel" = "UniBS", "Universität Bern" = "UniBE",
+  "Universität Freiburg / Université de Fribourg" = "UniFR",
+  "Universität Luzern" = "UniLU", "Universität St. Gallen" = "UniSG",
+  "Universität Zürich" = "UniZH", "Université de Genève" = "UniGE",
+  "Université de Lausanne" = "UniLS", "Université de Neuchâtel" = "UniNE"
+)
+
+csv_for_own <- csv_projects
+csv_for_own$FORSCHUNGSSTAETTE <- ifelse(
+  csv_for_own$FORSCHUNGSSTAETTE %in% names(csv_forst_map),
+  csv_forst_map[csv_for_own$FORSCHUNGSSTAETTE],
+  csv_for_own$FORSCHUNGSSTAETTE
+)
+
+csv_own <- make_component(csv_for_own, own_f_csv,
+                           c("FORSCHUNGSSTAETTE", "KLASSE_CH", "JAHR"),
+                           "EIGENMITTEL", "OWN", "EIGENLEISTUNG_DEAKTIVIERT")
+
+if (!is.null(csv_own)) {
+  cat("OWN-Zeilen aus CSV (2010-2014):", nrow(csv_own), "\n")
+  cat("Betroffene FORSCHUNGSSTAETTE:\n")
+  print(table(csv_own$FORSCHUNGSSTAETTE))
+  csv_projects <- rbind(csv_projects, csv_own)
+}
 ```
 
 ```{r}
@@ -246,7 +365,7 @@ projects_raw$EIGENLEISTUNG_DEAKTIVIERT <- as.logical(projects_raw$EIGENLEISTUNG_
 projects_raw$VERTRAG_DEAKTIVIERT       <- as.logical(projects_raw$VERTRAG_DEAKTIVIERT)
 ```
 
-# Erster Überblick
+# Überblick vorhandene Jahre
 
 ```{r}
 #| label: uebersicht-roh
@@ -805,6 +924,20 @@ cat("Zeitraum:", min(projects$JAHR), "-", max(projects$JAHR), "\n")
 
 ---
 
+# TYPE-Spalte
+
+Für **2015–2017** wurden OHC, OWN und CRD beim Einlesen aus den ACCDB-Faktortabellen berechnet und als separate Zeilen ergänzt (analog zu 2018–2024). Für **2010–2014** (Netstyle-CSV) stehen keine Faktortabellen zur Verfügung — diese Zeilen erhalten `TYPE = "REP"`. `OVERHEAD_DEAKTIVIERT` und `EIGENLEISTUNG_DEAKTIVIERT` sind für das CSV unbekannt und werden auf `NA` gesetzt.
+
+```{r}
+#| label: type-zusammenfassung
+projects %>%
+  mutate(quelle = if_else(DATENHERKUNFT == "Netstyle", "CSV 2010-2014", "ACCDB 2015-2017")) %>%
+  count(quelle, TYPE) %>%
+  arrange(quelle, TYPE)
+```
+
+---
+
 # EDA: Überblick bereinigter Datensatz
 
 ## Forschungsausgaben pro Jahr
@@ -875,20 +1008,24 @@ projects %>%
 ```{r}
 #| label: zusammenfassung
 tibble(
-  Schritt = 1:9,
-  Bereich = c("Filter", "Filter", "CH", "CH", "CH", "IEA", "IEA", "IEA", "IEA"),
+  Schritt = 1:11,
+  Bereich = c("Laden", "Laden", "Filter", "Filter", "CH", "CH", "CH", "IEA", "IEA", "IEA", "IEA"),
   Massnahme = c(
+    "OHC/OWN/CRD aus ACCDB-Faktortabellen berechnet (2015-2017)",
+    "CSV (2010-2014): TYPE='REP', OVERHEAD/EIGENLEISTUNG_DEAKTIVIERT=NA",
     "MDB-Daten (BFE_Datenbank) ausschliessen",
     "Filter: JAHR 2010-2017, FINANZBEITRAG nicht NA",
     "Whitespace/Encoding in KLASSE_CH bereinigen",
     "2.8 Stauanlagen -> Wasserkraft-Kategorie (2.x)",
-    "KLASSE_CH Prefix-Mapping (dot-notation) + manuelle Mappings",
+    "KLASSE_CH Prefix-Mapping (dot-notation)",
     "Tippfehler: 'Unallocaated' -> 'Unallocated'",
     "Direkte Mappings: 89->8, 72->73, 37->39",
     "KLASSE_IEA Prefix-Mapping (eindeutige Praefix-Treffer in all_ref_iea)",
-    "Erweiterte Mappings: spezifische Codes auf uebergeordnete Unallocated-Kategorien"
+    "Erweiterte Mappings + Fallback auf naechste Unallocated-Kategorie"
   ),
   Begruendung = c(
+    "ACCDB enthaelt tblOverheadCompensationFactors / tblOwnContributionFactors / tblCoordinationCostFactors",
+    "Keine Faktortabellen vorhanden; direkter Beitrag = REP; Flags unbekannt",
     "Datenlücke 2004-2005 + vollstaendig inkompatibles IEA-System",
     "Keine verwertbaren Daten ausserhalb dieses Bereichs",
     "Fuehrende/nachfolgende Leerzeichen in CSV-Quelle",

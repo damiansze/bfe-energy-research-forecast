@@ -128,6 +128,38 @@ process_li_table <- function(df, year1, year2) {
   align_cols(result)
 }
 
+make_component <- function(base_df, factor_df, join_keys, factor_col, type_label, deact_col = NULL) {
+  rows <- base_df
+  if (!is.null(deact_col))
+    rows <- rows[!is.na(rows[[deact_col]]) & !rows[[deact_col]], , drop = FALSE]
+  fdf <- factor_df[, c(join_keys, factor_col), drop = FALSE]
+  names(fdf)[names(fdf) == factor_col] <- ".f"
+  merged <- merge(rows, fdf, by = join_keys, all = FALSE)
+  merged <- merged[!is.na(merged$.f) & merged$.f > 0, , drop = FALSE]
+  if (nrow(merged) == 0) return(NULL)
+  merged$FINANZBEITRAG <- merged$FINANZBEITRAG * merged$.f
+  merged$TYPE <- type_label
+  merged$.f <- NULL
+  merged[, names(base_df), drop = FALSE]
+}
+
+compute_components <- function(accdb_path, rep_df) {
+  rep_df$TYPE <- "REP"
+  ohc_f <- as.data.frame(read_mdb_table(accdb_path, "tblOverheadCompensationFactors"))
+  own_f <- as.data.frame(read_mdb_table(accdb_path, "tblOwnContributionFactors"))
+  crd_f <- as.data.frame(read_mdb_table(accdb_path, "tblCoordinationCostFactors"))
+  ohc_f$OVERHEAD    <- as.numeric(ohc_f$OVERHEAD);    ohc_f$JAHR <- as.integer(ohc_f$JAHR)
+  own_f$EIGENMITTEL <- as.numeric(own_f$EIGENMITTEL); own_f$JAHR <- as.integer(own_f$JAHR)
+  crd_f$OVERHEAD    <- as.numeric(crd_f$OVERHEAD);    crd_f$JAHR <- as.integer(crd_f$JAHR)
+  ohc_rows <- make_component(rep_df, ohc_f, c("FINANZQUELLE", "JAHR"),
+                             "OVERHEAD", "OHC", "OVERHEAD_DEAKTIVIERT")
+  own_rows <- make_component(rep_df, own_f, c("FORSCHUNGSSTAETTE", "KLASSE_CH", "JAHR"),
+                             "EIGENMITTEL", "OWN", "EIGENLEISTUNG_DEAKTIVIERT")
+  crd_rows <- make_component(rep_df, crd_f, c("FORSCHUNGSSTELLE", "FINANZQUELLE", "JAHR"),
+                             "OVERHEAD", "CRD")
+  do.call(rbind, Filter(Negate(is.null), list(rep_df, ohc_rows, own_rows, crd_rows)))
+}
+
 find_iea_fallback <- function(code_num, ref) {
   cat2     <- substr(code_num, 1, 2)
   cat1     <- substr(code_num, 1, 1)
@@ -143,9 +175,12 @@ find_iea_fallback <- function(code_num, ref) {
 
 # ── Rohdaten einlesen ─────────────────────────────────────────────────────────
 
-accdb_2015 <- read_accdb_data("data/Energieforschungsstatistik_2015_v2.2.1.accdb")
-accdb_2016 <- read_accdb_data("data/Energieforschungsstatistik_2016_v1.1.accdb")
-accdb_2017 <- read_accdb_data("data/Energieforschungsstatistik_2017_v1.1.accdb")
+accdb_2015 <- compute_components("data/Energieforschungsstatistik_2015_v2.2.1.accdb",
+                                  read_accdb_data("data/Energieforschungsstatistik_2015_v2.2.1.accdb"))
+accdb_2016 <- compute_components("data/Energieforschungsstatistik_2016_v1.1.accdb",
+                                  read_accdb_data("data/Energieforschungsstatistik_2016_v1.1.accdb"))
+accdb_2017 <- compute_components("data/Energieforschungsstatistik_2017_v1.1.accdb",
+                                  read_accdb_data("data/Energieforschungsstatistik_2017_v1.1.accdb"))
 
 csv_raw <- read.csv2(
   "data/Netstyle-bfe-final-export_2010-2014.CSV",
@@ -172,16 +207,52 @@ csv_projects <- data.frame(
   JAHR                      = as.integer(csv_raw$Jahr),
   DATENHERKUNFT             = "Netstyle",
   URL                       = csv_raw$Website,
-  OVERHEAD_DEAKTIVIERT      = FALSE,
-  EIGENLEISTUNG_DEAKTIVIERT = FALSE,
+  OVERHEAD_DEAKTIVIERT      = NA,
+  EIGENLEISTUNG_DEAKTIVIERT = csv_raw$Eigenmittel == "Nein",
   VERTRAG_DEAKTIVIERT       = FALSE,
   PROJEKTID                 = as.character(csv_raw$Projektbogen),
   VERTRAGSID                = NA_character_,
   PROGRAMM                  = NA_character_,
-  TYPE                      = NA_character_,
+  TYPE                      = "REP",
   stringsAsFactors          = FALSE
 )
 csv_projects <- csv_projects[!is.na(csv_projects$FINANZBEITRAG) & csv_projects$FINANZBEITRAG != 0, ]
+
+# OWN für CSV 2010-2014 via owncontribution-factors.csv (deckt 2010-2024 ab)
+own_f_csv <- read.csv("EFstat/2024/Auswertung/owncontribution-factors.csv",
+                       fileEncoding = "UTF-8", stringsAsFactors = FALSE)
+own_f_csv$EIGENMITTEL <- as.numeric(own_f_csv$EIGENMITTEL)
+own_f_csv$JAHR        <- as.integer(own_f_csv$JAHR)
+
+# CSV nutzt Vollnamen (z.B. "ETH Zürich"), Faktordatei Kürzel ("ETHZ")
+csv_forst_map <- c(
+  "ETH Zürich" = "ETHZ", "EPF Lausanne" = "EPFL",
+  "Berner Fachhochschule" = "BFH",
+  "Fachhochschule Nordwestschweiz" = "FHNW",
+  "Fachhochschule Ostschweiz" = "FHO",
+  "Haute Ecole Spécialisée de Suisse occidentale" = "HES-SO",
+  "Hochschule Luzern" = "HSLU",
+  "Scuola universitaria professionale della Svizzera italiana" = "SUPSI",
+  "Università della Svizzera italiana" = "USI",
+  "Universität Basel" = "UniBS", "Universität Bern" = "UniBE",
+  "Universität Freiburg / Université de Fribourg" = "UniFR",
+  "Universität Luzern" = "UniLU", "Universität St. Gallen" = "UniSG",
+  "Universität Zürich" = "UniZH", "Université de Genève" = "UniGE",
+  "Université de Lausanne" = "UniLS", "Université de Neuchâtel" = "UniNE"
+)
+csv_for_own <- csv_projects
+csv_for_own$FORSCHUNGSSTAETTE <- ifelse(
+  csv_for_own$FORSCHUNGSSTAETTE %in% names(csv_forst_map),
+  csv_forst_map[csv_for_own$FORSCHUNGSSTAETTE],
+  csv_for_own$FORSCHUNGSSTAETTE
+)
+csv_own <- make_component(csv_for_own, own_f_csv,
+                           c("FORSCHUNGSSTAETTE", "KLASSE_CH", "JAHR"),
+                           "EIGENMITTEL", "OWN", "EIGENLEISTUNG_DEAKTIVIERT")
+if (!is.null(csv_own)) {
+  cat("OWN-Zeilen aus CSV (2010-2014):", nrow(csv_own), "\n")
+  csv_projects <- rbind(csv_projects, csv_own)
+}
 
 mdb_path  <- "data/BFE_bis_2009.mdb"
 li_tables <- list(

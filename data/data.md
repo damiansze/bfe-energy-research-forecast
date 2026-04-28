@@ -51,7 +51,7 @@ der bestehenden RDA-Dateien und speichert es als `bis2017-EFstat-Daten.rda`. Das
 und KLASSE_IEA, sodass diese einheitlich mit den Folgejahren verglichen werden können. Siehe auch `scripts/README.md`
 für Ausführungshinweise.
 
-In `eda/Vergleich_bis2017_Folgejahre.html` ist die Analyse der Kompatibilität dieser Daten ersichtlich.
+In `eda/Aufbereitung_bis2017_Folgejahre.html` ist die Analyse der Kompatibilität dieser Daten ersichtlich.
 
 ---
 
@@ -60,4 +60,4 @@ In `eda/Vergleich_bis2017_Folgejahre.html` ist die Analyse der Kompatibilität d
 Das Script `scripts/prepare_data.r` entfernt datenschutzrelevante Kontaktspalten (`KONTAKT_NAME`, `KONTAKT_EMAIL` etc.)
 aus allen RDA-Dateien. Einmalig nach Erhalt der Rohdaten ausführen.
 
-> **Hinweis:** `bis2017-EFstat-Daten.rda` enthält diese Spalten nicht (werden bereits im Build-Script entfernt).
+> **Hinweis:** `2010-2017-EFstat-Daten.rda` enthält diese Spalten nicht (werden bereits im Build-Script entfernt).
