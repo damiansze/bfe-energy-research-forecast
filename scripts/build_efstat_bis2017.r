@@ -207,7 +207,7 @@ csv_projects <- data.frame(
   JAHR                      = as.integer(csv_raw$Jahr),
   DATENHERKUNFT             = "Netstyle",
   URL                       = csv_raw$Website,
-  OVERHEAD_DEAKTIVIERT      = NA,
+  OVERHEAD_DEAKTIVIERT      = TRUE,
   EIGENLEISTUNG_DEAKTIVIERT = csv_raw$Eigenmittel == "Nein",
   VERTRAG_DEAKTIVIERT       = FALSE,
   PROJEKTID                 = as.character(csv_raw$Projektbogen),

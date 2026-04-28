@@ -28,7 +28,7 @@ Wichtige weitere Spalten:
 | `KLASSE_IEA` | Internationale Klassifikation (116 Klassen) |
 | `PROJEKTTYP` | Programmtyp (z.B. SWEET, Aramis, ...) |
 
-**Daten 2010–2017:** Das ältere Erfassungssystem hat nur den direkten Finanzbeitrag gespeichert (= REP). `build_efstat_bis2017.r` rekonstruiert die Komponenten soweit möglich: Für **2015–2017** (ACCDB) werden OHC, OWN und CRD vollständig aus den enthaltenen Faktortabellen berechnet. Für **2010–2014** (CSV) wird OWN teilweise via `owncontribution-factors.csv` berechnet; OHC und CRD sind mangels Faktordaten nicht verfügbar. `EIGENLEISTUNG_DEAKTIVIERT` ist für 2010–2014 aus der CSV-Spalte `Eigenmittel` ableitbar; `OVERHEAD_DEAKTIVIERT` ist `NA`.
+**Daten 2010–2017:** Das ältere Erfassungssystem hat nur den direkten Finanzbeitrag gespeichert (= REP). `build_efstat_bis2017.r` rekonstruiert die Komponenten soweit möglich: Für **2015–2017** (ACCDB) werden OHC, OWN und CRD vollständig aus den enthaltenen Faktortabellen berechnet. Für **2010–2014** (CSV) wird OWN teilweise via `owncontribution-factors.csv` berechnet; OHC und CRD sind mangels Faktordaten nicht verfügbar. `EIGENLEISTUNG_DEAKTIVIERT` ist für 2010–2014 aus der CSV-Spalte `Eigenmittel` ableitbar; `OVERHEAD_DEAKTIVIERT` ist `TRUE` für alle CSV-Zeilen (kein OHC berechenbar).
 
 ---
 
