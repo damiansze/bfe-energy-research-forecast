@@ -1,0 +1,468 @@
+---
+title: "REP-Prognose: Systematischer Modellvergleich"
+subtitle: "Welche Methode schlägt die Naive Baseline? · Test 2024"
+author: "Energieforschungsstatistik (pro4Da)"
+date: today
+lang: de
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    toc-location: right
+    toc-title: "Inhalt"
+    number-sections: true
+    embed-resources: true
+    smooth-scroll: true
+    theme:
+      light: flatly
+    mainfont: "Segoe UI, system-ui, -apple-system, sans-serif"
+    fig-width: 10
+    fig-height: 6
+    fig-dpi: 150
+---
+
+```{r}
+#| label: setup
+#| message: false
+#| warning: false
+
+required_pkgs <- c("tidyverse", "knitr", "scales", "patchwork",
+                    "forecast", "xgboost", "glmnet")
+for (pkg in required_pkgs) {
+  if (!requireNamespace(pkg, quietly = TRUE))
+    install.packages(pkg, repos = "https://cloud.r-project.org")
+}
+library(tidyverse); library(knitr); library(scales); library(patchwork)
+library(forecast); library(xgboost); library(glmnet)
+knitr::opts_chunk$set(warning = FALSE, message = FALSE)
+
+ober_colors <- c("Energieeffizienz" = "#E63946", "Erneuerbare Energien" = "#2A9D8F",
+                  "Kernenergie" = "#457B9D", "Querschnittsthemen" = "#6D597A")
+
+theme_efstat <- function(base_size = 13) {
+  theme_minimal(base_size = base_size) %+replace%
+    theme(text = element_text(color = "#2C3E50"),
+          plot.title = element_text(face = "bold", size = rel(1.15), hjust = 0, margin = margin(b = 8)),
+          plot.subtitle = element_text(color = "#6C757D", size = rel(0.9), margin = margin(b = 12)),
+          axis.title = element_text(size = rel(0.85), face = "bold"),
+          axis.text = element_text(size = rel(0.8), color = "#495057"),
+          panel.grid.major.y = element_line(color = "#F1F3F5", linewidth = 0.3),
+          panel.grid.major.x = element_blank(), panel.grid.minor = element_blank(),
+          legend.position = "bottom",
+          strip.text = element_text(face = "bold", size = rel(0.85)))
+}
+theme_set(theme_efstat())
+```
+
+# Daten laden
+
+```{r}
+#| label: daten-laden
+
+kontakt_cols <- c("KONTAKT_ABTEILUNG","KONTAKT_NAME","KONTAKT_VORNAME",
+                   "KONTAKT_STRASSE","KONTAKT_PLZ","KONTAKT_ORT",
+                   "KONTAKT_LAND","KONTAKT_EMAIL")
+
+load_efstat <- function(y) {
+  path <- if (y == 2024) paste0("../data/2024/Auswertung/", y, "-EFstat-Daten.rda")
+          else paste0("../data/2018-2023/", y, "-EFstat-Daten.rda")
+  env <- new.env(); load(path, envir = env)
+  df <- get(ls(env)[1], envir = env)
+  df[, !names(df) %in% kontakt_cols]
+}
+
+rda_all <- map(2018:2024, load_efstat) %>% bind_rows() %>%
+  mutate(JAHR = as.integer(JAHR),
+         TYPE = case_when(TYPE == "original value" ~ "REP", TRUE ~ TYPE))
+
+# CSV 2010-2014
+csv_path <- "../data/files (1)/Netstyle-bfe-final-export_2010-2014.CSV"
+has_csv <- file.exists(csv_path)
+if (has_csv) {
+  csv_raw <- read.csv2(csv_path, fileEncoding = "latin1", stringsAsFactors = FALSE,
+                        na.strings = c("", "n/a", "NA"))
+  csv_rep <- csv_raw %>%
+    transmute(FINANZBEITRAG = as.numeric(gsub(",", ".", Betrag)),
+              KLASSE_CH = Klassifizierung.I..CH, JAHR = as.integer(Jahr)) %>%
+    filter(!is.na(FINANZBEITRAG), FINANZBEITRAG != 0)
+}
+
+# Kombinieren
+add_ober <- function(df) {
+  df %>% mutate(KLASSE_CH_OBER = case_when(
+    str_starts(KLASSE_CH, "1") ~ "Energieeffizienz",
+    str_starts(KLASSE_CH, "2") ~ "Erneuerbare Energien",
+    str_starts(KLASSE_CH, "3") ~ "Kernenergie",
+    str_starts(KLASSE_CH, "4") ~ "Querschnittsthemen",
+    TRUE ~ NA_character_))
+}
+
+rda_rep <- rda_all %>% filter(TYPE == "REP") %>% select(FINANZBEITRAG, KLASSE_CH, JAHR)
+if (has_csv) {
+  combined <- bind_rows(csv_rep, rda_rep) %>% add_ober() %>% filter(!is.na(KLASSE_CH_OBER))
+} else {
+  combined <- rda_rep %>% add_ober() %>% filter(!is.na(KLASSE_CH_OBER))
+}
+
+# Aggregation
+rep_agg <- combined %>%
+  group_by(JAHR, KLASSE_CH_OBER) %>%
+  summarise(REP_mio = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, .groups = "drop") %>%
+  arrange(KLASSE_CH_OBER, JAHR)
+
+cat("Verfügbare Jahre:", paste(sort(unique(rep_agg$JAHR)), collapse = ", "), "\n")
+cat("Kategorien:", paste(sort(unique(rep_agg$KLASSE_CH_OBER)), collapse = ", "), "\n")
+
+rep_agg %>%
+  pivot_wider(names_from = KLASSE_CH_OBER, values_from = REP_mio) %>%
+  arrange(JAHR) %>%
+  mutate(across(where(is.numeric), ~round(.x, 1))) %>%
+  kable(caption = "REP [Mio. CHF] pro Oberkategorie und Jahr")
+```
+
+```{r}
+#| label: fig-zeitreihe
+#| fig-cap: "REP-Zeitreihen pro Oberkategorie"
+
+rep_agg %>%
+  ggplot(aes(x = JAHR, y = REP_mio, color = KLASSE_CH_OBER)) +
+  geom_line(linewidth = 1) + geom_point(size = 2.5) +
+  scale_color_manual(values = ober_colors) +
+  labs(x = "Jahr", y = "REP [Mio. CHF]", color = NULL,
+       title = "REP-Beiträge pro Oberkategorie",
+       subtitle = "Lücke 2015–2017: keine Daten verfügbar")
+```
+
+---
+
+# Modellvergleich
+
+Wir testen systematisch **8 verschiedene Methoden** pro Oberkategorie. Alle Modelle werden auf den Jahren bis 2023 trainiert und auf 2024 getestet.
+
+```{r}
+#| label: modelle-definieren
+
+train_data <- rep_agg %>% filter(JAHR <= 2023)
+test_data  <- rep_agg %>% filter(JAHR == 2024)
+kategorien <- sort(unique(rep_agg$KLASSE_CH_OBER))
+
+# Ergebnis-Sammler
+all_results <- tibble()
+
+for (kat in kategorien) {
+  ts_train <- train_data %>% filter(KLASSE_CH_OBER == kat) %>% arrange(JAHR)
+  ts_test  <- test_data  %>% filter(KLASSE_CH_OBER == kat)
+  actual   <- ts_test$REP_mio
+  y_vec    <- ts_train$REP_mio
+  n        <- length(y_vec)
+
+  preds <- list()
+
+  # 1. Naive (Vorjahr)
+  preds[["Naive"]] <- y_vec[n]
+
+  # 2. Drift (Random Walk mit Drift)
+  drift <- (y_vec[n] - y_vec[1]) / (n - 1)
+  preds[["Drift"]] <- y_vec[n] + drift
+
+  # 3. Mittelwert letzte 3 Jahre
+  preds[["Mean3"]] <- mean(tail(y_vec, 3))
+
+  # 4. Mittelwert letzte 5 Jahre (oder alle wenn weniger)
+  preds[["Mean5"]] <- mean(tail(y_vec, min(5, n)))
+
+  # 5. Exponential Smoothing (ETS)
+  ts_obj <- ts(y_vec, frequency = 1)
+  ets_fit <- tryCatch({
+    ets(ts_obj, model = "ANN")  # Simple Exponential Smoothing
+  }, error = function(e) NULL)
+  preds[["ETS"]] <- if (!is.null(ets_fit)) as.numeric(forecast(ets_fit, h = 1)$mean) else NA
+
+  # 6. ETS mit Trend (Holt)
+  holt_fit <- tryCatch({
+    holt(ts_obj, h = 1, damped = TRUE)
+  }, error = function(e) NULL)
+  preds[["Holt_damped"]] <- if (!is.null(holt_fit)) as.numeric(holt_fit$mean) else NA
+
+  # 7. ARIMA (auto)
+  arima_fit <- tryCatch({
+    auto.arima(ts_obj, max.p = 2, max.q = 2, max.d = 1, stepwise = FALSE,
+               approximation = FALSE)
+  }, error = function(e) NULL)
+  preds[["ARIMA"]] <- if (!is.null(arima_fit)) as.numeric(forecast(arima_fit, h = 1)$mean) else NA
+
+  # 8. Theta-Methode
+  theta_fit <- tryCatch({
+    thetaf(ts_obj, h = 1)
+  }, error = function(e) NULL)
+  preds[["Theta"]] <- if (!is.null(theta_fit)) as.numeric(theta_fit$mean) else NA
+
+  # 9. Gewichteter Durchschnitt (exponentiell abklingend)
+  lambda <- 0.6
+  weights <- lambda^((n-1):0)
+  preds[["EWM"]] <- sum(y_vec * weights) / sum(weights)
+
+  # 10. Lineare Regression (nur letzte 6 Punkte)
+  recent <- tail(ts_train, min(6, n))
+  lm_fit <- lm(REP_mio ~ JAHR, data = recent)
+  preds[["LinReg_recent"]] <- predict(lm_fit, newdata = data.frame(JAHR = 2024))
+
+  # 11. Quadratische Regression (letzte 6 Punkte)
+  if (nrow(recent) >= 4) {
+    qm_fit <- lm(REP_mio ~ JAHR + I(JAHR^2), data = recent)
+    preds[["QuadReg"]] <- predict(qm_fit, newdata = data.frame(JAHR = 2024))
+  } else {
+    preds[["QuadReg"]] <- NA
+  }
+
+  # 12. Ridge Regression mit Lag-Features
+  if (n >= 4) {
+    lag_df <- ts_train %>%
+      mutate(lag1 = lag(REP_mio, 1), lag2 = lag(REP_mio, 2),
+             diff1 = REP_mio - lag1) %>%
+      filter(!is.na(lag2))
+    if (nrow(lag_df) >= 3) {
+      X_ridge <- lag_df %>% select(JAHR, lag1, lag2, diff1) %>% as.matrix()
+      y_ridge <- lag_df$REP_mio
+      ridge_fit <- tryCatch({
+        cv.glmnet(X_ridge, y_ridge, alpha = 0, nfolds = min(nrow(lag_df), 5))
+      }, error = function(e) NULL)
+      if (!is.null(ridge_fit)) {
+        new_x <- matrix(c(2024, y_vec[n], y_vec[n-1], y_vec[n] - y_vec[n-1]), nrow = 1)
+        preds[["Ridge"]] <- as.numeric(predict(ridge_fit, newx = new_x, s = "lambda.min"))
+      } else preds[["Ridge"]] <- NA
+    } else preds[["Ridge"]] <- NA
+  } else preds[["Ridge"]] <- NA
+
+  # 13. XGBoost mit Lag-Features
+  if (n >= 4) {
+    xgb_df <- ts_train %>%
+      mutate(lag1 = lag(REP_mio, 1), lag2 = lag(REP_mio, 2),
+             diff1 = REP_mio - lag1,
+             pct1 = (REP_mio - lag1) / lag1,
+             roll2 = (lag1 + lag2) / 2) %>%
+      filter(!is.na(lag2))
+    if (nrow(xgb_df) >= 3) {
+      feat <- c("JAHR", "lag1", "lag2", "diff1", "pct1", "roll2")
+      X_xgb <- xgb_df %>% select(all_of(feat)) %>% as.matrix()
+      y_xgb <- xgb_df$REP_mio
+      dtrain_xgb <- xgb.DMatrix(data = X_xgb, label = y_xgb)
+      xgb_fit <- xgb.train(
+        params = list(objective = "reg:squarederror", max_depth = 2, eta = 0.1,
+                       subsample = 0.8, min_child_weight = 3, nthread = 1),
+        data = dtrain_xgb, nrounds = 50, verbose = 0)
+      new_xgb <- matrix(c(2024, y_vec[n], y_vec[n-1],
+                            y_vec[n] - y_vec[n-1],
+                            (y_vec[n] - y_vec[n-1]) / y_vec[n-1],
+                            (y_vec[n] + y_vec[n-1]) / 2), nrow = 1)
+      colnames(new_xgb) <- feat
+      preds[["XGBoost"]] <- predict(xgb_fit, xgb.DMatrix(data = new_xgb))
+    } else preds[["XGBoost"]] <- NA
+  } else preds[["XGBoost"]] <- NA
+
+  # 14. Ensemble (Durchschnitt der Top-Methoden)
+  simple_preds <- c(preds[["Naive"]], preds[["ETS"]], preds[["Holt_damped"]],
+                     preds[["Mean3"]], preds[["EWM"]])
+  simple_preds <- simple_preds[!is.na(simple_preds)]
+  preds[["Ensemble_simple"]] <- mean(simple_preds)
+
+  # 15. Gewichtetes Ensemble (Naive 40%, ETS 30%, Holt 30%)
+  w_preds <- c(preds[["Naive"]] * 0.4,
+               preds[["ETS"]] * 0.3,
+               preds[["Holt_damped"]] * 0.3)
+  if (all(!is.na(c(preds[["Naive"]], preds[["ETS"]], preds[["Holt_damped"]])))) {
+    preds[["Ensemble_weighted"]] <- sum(w_preds)
+  } else preds[["Ensemble_weighted"]] <- NA
+
+  for (mod_name in names(preds)) {
+    all_results <- bind_rows(all_results, tibble(
+      Kategorie = kat, Modell = mod_name,
+      Ist = actual, Prognose = preds[[mod_name]],
+      Fehler = preds[[mod_name]] - actual,
+      Fehler_pct = (preds[[mod_name]] - actual) / actual * 100
+    ))
+  }
+}
+
+cat("Modelle getestet:", n_distinct(all_results$Modell), "\n")
+cat("Prognosen insgesamt:", nrow(all_results), "\n")
+```
+
+---
+
+# Ergebnisse pro Kategorie
+
+```{r}
+#| label: ergebnisse-detail
+
+all_results %>%
+  filter(!is.na(Prognose)) %>%
+  mutate(across(c(Ist, Prognose, Fehler), ~round(.x, 2)),
+         Fehler_pct = round(Fehler_pct, 1)) %>%
+  select(Kategorie, Modell, Ist, Prognose, Fehler, `%` = Fehler_pct) %>%
+  kable(caption = "Alle Prognosen vs. Ist 2024 [Mio. CHF]")
+```
+
+---
+
+# Aggregierte Fehlermetriken
+
+```{r}
+#| label: metriken
+
+metrics <- all_results %>%
+  filter(!is.na(Prognose)) %>%
+  group_by(Modell) %>%
+  summarise(
+    MAE  = mean(abs(Fehler)),
+    RMSE = sqrt(mean(Fehler^2)),
+    MAPE = mean(abs(Fehler_pct)),
+    MaxErr = max(abs(Fehler)),
+    .groups = "drop"
+  ) %>%
+  arrange(MAE)
+
+metrics %>%
+  mutate(across(c(MAE, RMSE, MaxErr), ~round(.x, 2)),
+         MAPE = round(MAPE, 1),
+         Rang = row_number()) %>%
+  select(Rang, Modell, `MAE [Mio.]` = MAE, `RMSE [Mio.]` = RMSE,
+         `MAPE [%]` = MAPE, `Max|Err| [Mio.]` = MaxErr) %>%
+  kable(caption = "Ranking aller Modelle nach MAE (über alle 4 Kategorien)")
+```
+
+```{r}
+#| label: fig-ranking
+#| fig-cap: "MAE-Ranking aller Modelle"
+
+best_model <- metrics$Modell[1]
+naive_mae <- metrics %>% filter(Modell == "Naive") %>% pull(MAE)
+
+metrics %>%
+  filter(!is.na(MAE)) %>%
+  mutate(Modell = fct_reorder(Modell, MAE),
+         besser = MAE < naive_mae) %>%
+  ggplot(aes(x = MAE, y = Modell, fill = besser)) +
+  geom_col(width = 0.7) +
+  geom_vline(xintercept = naive_mae, linetype = "dashed", color = "#E63946", linewidth = 0.8) +
+  geom_text(aes(label = paste0(round(MAE, 1), " Mio.")),
+            hjust = -0.1, size = 3.3, color = "#2C3E50") +
+  scale_fill_manual(values = c("TRUE" = "#2A9D8F", "FALSE" = "#ADB5BD"),
+                     labels = c("TRUE" = "Besser als Naive", "FALSE" = "Schlechter")) +
+  scale_x_continuous(expand = expansion(mult = c(0, 0.2))) +
+  labs(x = "MAE [Mio. CHF]", y = NULL, fill = NULL,
+       title = "Modellvergleich: Welche Methode prognostiziert REP am besten?",
+       subtitle = paste0("Rote Linie = Naive Baseline (", round(naive_mae, 1), " Mio.)"))
+```
+
+---
+
+# Bestes Modell im Detail
+
+```{r}
+#| label: bestes-modell
+
+cat("══════════════════════════════════════════\n")
+cat("BESTES MODELL:", best_model, "\n")
+cat("══════════════════════════════════════════\n\n")
+
+best_detail <- all_results %>% filter(Modell == best_model)
+naive_detail <- all_results %>% filter(Modell == "Naive")
+
+comparison <- best_detail %>%
+  select(Kategorie, Ist, Prognose_best = Prognose, Fehler_best = Fehler) %>%
+  left_join(naive_detail %>% select(Kategorie, Prognose_naiv = Prognose, Fehler_naiv = Fehler),
+            by = "Kategorie") %>%
+  mutate(Verbesserung = abs(Fehler_naiv) - abs(Fehler_best))
+
+comparison %>%
+  mutate(across(where(is.numeric), ~round(.x, 2))) %>%
+  kable(caption = paste0("Detailvergleich: ", best_model, " vs. Naive Baseline"))
+
+cat("\n")
+cat("Naive MAE: ", round(mean(abs(comparison$Fehler_naiv)), 2), "Mio. CHF\n")
+cat(best_model, "MAE:", round(mean(abs(comparison$Fehler_best)), 2), "Mio. CHF\n")
+improvement <- (1 - mean(abs(comparison$Fehler_best)) / mean(abs(comparison$Fehler_naiv))) * 100
+cat("Verbesserung:", round(improvement, 1), "%\n")
+```
+
+```{r}
+#| label: fig-best-vs-naive
+#| fig-cap: "Bestes Modell vs. Naive Baseline pro Kategorie"
+
+comparison %>%
+  select(Kategorie, `Ist 2024` = Ist, Naive = Prognose_naiv,
+         !!best_model := Prognose_best) %>%
+  pivot_longer(-Kategorie, names_to = "Modell", values_to = "REP_mio") %>%
+  ggplot(aes(x = Kategorie, y = REP_mio, fill = Modell)) +
+  geom_col(position = position_dodge(width = 0.8), width = 0.7) +
+  geom_text(aes(label = round(REP_mio, 1)),
+            position = position_dodge(width = 0.8), vjust = -0.4, size = 3) +
+  scale_fill_manual(values = c("Ist 2024" = "#2C3E50", "Naive" = "#ADB5BD",
+                                setNames("#E63946", best_model))) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.12))) +
+  labs(x = NULL, y = "REP [Mio. CHF]", fill = NULL,
+       title = paste0("Bestes Modell (", best_model, ") vs. Naive"))
+```
+
+---
+
+# Fehler-Heatmap
+
+```{r}
+#| label: fig-heatmap
+#| fig-cap: "Absoluter Fehler [Mio. CHF] pro Modell und Kategorie"
+
+all_results %>%
+  filter(!is.na(Prognose)) %>%
+  mutate(abs_err = abs(Fehler)) %>%
+  ggplot(aes(x = Kategorie, y = fct_reorder(Modell, abs_err, .fun = mean), fill = abs_err)) +
+  geom_tile(color = "white", linewidth = 0.5) +
+  geom_text(aes(label = round(abs_err, 1)), size = 3, color = "white") +
+  scale_fill_gradient(low = "#2A9D8F", high = "#E63946") +
+  labs(x = NULL, y = NULL, fill = "|Fehler|\n[Mio.]",
+       title = "Fehler-Heatmap: Jedes Modell × Jede Kategorie")
+```
+
+---
+
+# Fazit
+
+```{r}
+#| label: fazit
+
+cat("═══════════════════════════════════════════════════════\n")
+cat("ZUSAMMENFASSUNG\n")
+cat("═══════════════════════════════════════════════════════\n\n")
+
+top5 <- metrics %>% head(5)
+cat("Top 5 Modelle nach MAE:\n")
+for (i in 1:nrow(top5)) {
+  marker <- if (top5$MAE[i] < naive_mae) "✅" else "❌"
+  cat(sprintf("  %d. %-20s MAE = %.2f Mio. %s\n", i, top5$Modell[i], top5$MAE[i], marker))
+}
+cat(sprintf("\nNaive Baseline MAE: %.2f Mio. CHF\n", naive_mae))
+cat(sprintf("Bestes Modell:      %s (MAE = %.2f Mio.)\n", best_model, metrics$MAE[1]))
+
+n_better <- sum(metrics$MAE < naive_mae)
+cat(sprintf("\n%d von %d Modellen schlagen die Naive Baseline.\n", n_better, nrow(metrics)))
+```
+
+::: {.callout-important}
+### Empfehlung
+
+Das Ranking zeigt, welche Methode die REP-Beiträge pro Oberkategorie am besten prognostiziert.
+Bei kurzen Zeitreihen (wenige Jahre) dominieren oft einfache Methoden wie Exponential Smoothing
+oder gewichtete Durchschnitte, da sie weniger Parameter schätzen müssen und robuster gegenüber
+Ausreissern sind.
+:::
+
+---
+
+# Appendix
+
+```{r}
+#| label: session-info
+cat("Datum:", format(Sys.time(), "%Y-%m-%d %H:%M"), "\n\n")
+sessionInfo()
+```
