@@ -390,19 +390,31 @@ cat("Verbesserung:", round(improvement, 1), "%\n")
 #| label: fig-best-vs-naive
 #| fig-cap: "Bestes Modell vs. Naive Baseline pro Kategorie"
 
-comparison %>%
-  select(Kategorie, `Ist 2024` = Ist, Naive = Prognose_naiv,
-         !!best_model := Prognose_best) %>%
+best_label <- if (best_model == "Naive") "Beste Methode" else best_model
+
+plot_df <- comparison %>%
+  transmute(Kategorie,
+            `Ist 2024` = Ist,
+            Naive = Prognose_naiv,
+            !!best_label := Prognose_best)
+
+if (best_model == "Naive") {
+  # Wenn Naive = Bestes Modell, zeige nur Ist vs. Naive
+  plot_df <- comparison %>%
+    transmute(Kategorie, `Ist 2024` = Ist, Naive = Prognose_naiv)
+}
+
+plot_df %>%
   pivot_longer(-Kategorie, names_to = "Modell", values_to = "REP_mio") %>%
   ggplot(aes(x = Kategorie, y = REP_mio, fill = Modell)) +
   geom_col(position = position_dodge(width = 0.8), width = 0.7) +
   geom_text(aes(label = round(REP_mio, 1)),
             position = position_dodge(width = 0.8), vjust = -0.4, size = 3) +
   scale_fill_manual(values = c("Ist 2024" = "#2C3E50", "Naive" = "#ADB5BD",
-                                setNames("#E63946", best_model))) +
+                                setNames("#E63946", best_label))) +
   scale_y_continuous(expand = expansion(mult = c(0, 0.12))) +
   labs(x = NULL, y = "REP [Mio. CHF]", fill = NULL,
-       title = paste0("Bestes Modell (", best_model, ") vs. Naive"))
+       title = paste0("Bestes Modell (", best_model, ") vs. Ist 2024"))
 ```
 
 ---
