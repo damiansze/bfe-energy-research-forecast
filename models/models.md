@@ -49,9 +49,24 @@ XGBoost mit Lag-Features, Zell-Identifikatoren, globalen Statistiken. 5-Fold CV 
 
 ---
 
+## Experiment 3: Mixed-Effects-Modell
+
+**File:** `model_mixedeffects.qmd`
+
+Modellierung auf Ebene der 28 CH-Klassen (~392 Trainingszeilen statt 56 auf Oberkategorieebene). Nach der Prognose pro Klasse werden die Werte zur Oberkategorieebene aufsummiert. Trainingsperiode 2010–2023, Testjahr 2024.
+
+| Modell | Methode | MAE 2024 | RMSE 2024 |
+|---|---|---|---|
+| **Naiv (Baseline)** | Vorhersage = Wert 2023 | **5.10 Mio.** | **7.04 Mio.** |
+| LME-RI | Random Intercept pro Klasse, gemeinsamer Trend | 11.98 Mio. | 14.27 Mio. |
+| LME-RS | Random Intercept + Random Slope pro Klasse | 10.11 Mio. | 11.13 Mio. |
+
+**Fazit: gescheitert.** Beide Varianten schlagen die Naiv-Baseline nicht. Der lange strukturelle Rückgang 2010–2023 wird zu aggressiv in 2024 extrapoliert, obwohl sich die Kategorien 2024 stabilisiert haben. LME-RS verbessert LME-RI (MAE 10.11 vs. 11.98), reicht aber nicht an Naiv heran.
+
+---
+
 ## Offene Fragen & nächste Schritte
 
 - Hochrechnung auf TOTAL via Faktoren α, β, γ (Faktorwerte aus EDA bekannt, β und γ stabil)
-- Modellierung auf Unterklassen-Ebene (28 CH-Klassen → mehr Trainingszeilen)
 - Projektlevel-Modellierung mit externen Features (Konjunktur, Energiepreise)
 - Bayesianische Ansätze zur Unsicherheitsquantifizierung

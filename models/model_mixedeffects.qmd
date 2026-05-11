@@ -1,0 +1,399 @@
+---
+title: "Mixed-Effects-Modell: REP auf 28-Klassen-Ebene"
+lang: de
+format:
+  html:
+    toc: true
+    toc-location: right
+    toc-title: "Inhalt"
+    embed-resources: true
+---
+
+# Kontext & Designentscheide
+
+**Ziel:** REP-Beiträge 2024 pro Oberkategorie vorhersagen und gegen die echten 2024-Werte validieren.
+
+**Modellierungsansatz**
+
+Die Modellierung erfolgt auf Ebene der **28 CH-Klassen** statt der 4 Oberkategorien. Das ergibt rund 392 Trainingsbeobachtungen (28 Klassen × 14 Jahre) gegenüber 56 auf Oberkategorieebene. Nach der Prognose pro Klasse werden die Werte zur Oberkategorieebene aufsummiert, damit ein direkter Vergleich mit der Naiv-Baseline möglich ist.
+
+**Was sind Random Effects?**
+
+Fixed Effects gelten gleichermassen für alle Klassen, zum Beispiel der gemeinsame Jahrestrend. Random Effects erfassen klassespezifische Abweichungen davon, die als normalverteilt um 0 angenommen werden. Klassen mit wenig Daten werden dadurch automatisch in Richtung des Gesamtdurchschnitts gezogen (Shrinkage), Klassen mit vielen Daten behalten ihren eigenen Trend. Es ist kein separates Tuning nötig.
+
+**Datenebene**
+
+| Ebene | Zeilen | Verwendung |
+|---|---|---|
+| 4 Oberkategorien | 56 (4 × 14 Jahre) | Endvergleich, Naiv-Baseline |
+| 28 CH-Klassen | ca. 392 (28 × 14 Jahre) | Modell-Training |
+
+**Datenqualität 2010–2017**
+
+Das ältere Erfassungssystem (vor 2018) hat keine Aufteilung in REP/OWN/OHC/CRD. Für 2015–2017 wurden die Komponenten aus Faktortabellen rekonstruiert, für 2010–2014 nur teilweise (Details in `../eda/EDA.md`). Die 2010–2017-Werte können deshalb leicht inkonsistent mit den 2018+-Werten sein. Die Rohdatenreihe in Abschnitt 4 gibt einen ersten Eindruck davon.
+
+**Strukturbruch**
+
+Mit 15 Datenpunkten pro Oberkategorie fällt die 2021/22-Delle, die im früheren 7-Jahresfenster dominant war, deutlich weniger ins Gewicht. Ein expliziter Strukturbruch-Dummy wird daher nicht modelliert.
+
+**Modellübersicht**
+
+| Modell | Formel (lme4-Notation) | Idee |
+|---|---|---|
+| Naiv | | Vorjahreswert 2023 = Prognose 2024 |
+| LME-RI | `REP ~ Kategorie + JAHR_c + (1 \| Klasse)` | Jede Klasse hat eigene Basislinie, gemeinsamer Trend |
+| LME-RS | `REP ~ Kategorie + JAHR_c + (1 + JAHR_c \| Klasse)` | Jede Klasse hat eigenen Trend |
+
+# Setup
+
+```{r}
+#| label: setup
+#| message: false
+library(tidyverse)
+library(lme4)
+library(knitr)
+```
+
+# Daten einlesen & aufbereiten
+
+Die historischen Daten (2010–2017) liegen in einem kombinierten File, die neueren Jahre (2018–2024) jeweils einzeln.
+
+```{r}
+#| label: daten-einlesen
+
+kontakt_cols <- c(
+  "KONTAKT_ABTEILUNG", "KONTAKT_NAME", "KONTAKT_VORNAME",
+  "KONTAKT_STRASSE", "KONTAKT_PLZ", "KONTAKT_ORT",
+  "KONTAKT_LAND", "KONTAKT_EMAIL"
+)
+
+load_efstat <- function(path) {
+  env <- new.env()
+  load(path, envir = env)
+  df  <- get(ls(env)[1], envir = env)
+  df[, !names(df) %in% kontakt_cols]
+}
+
+# 2010–2017: TYPE-Spalte ist NA, altes System kannte keine REP/OWN/OHC/CRD-Trennung
+df_2010_2017 <- load_efstat("../data/2010-2017-EFstat-Daten.rda") %>%
+  mutate(TYPE = "REP")
+
+# 2018–2024: TYPE-Werte liegen vor
+df_2018_2024 <- map(2018:2024,
+                    ~load_efstat(paste0("../data/", .x, "-EFstat-Daten.rda"))) %>%
+  bind_rows()
+
+# Nur gemeinsame Spalten zusammenführen
+common_cols <- intersect(names(df_2010_2017), names(df_2018_2024))
+
+efstat_all <- bind_rows(
+  df_2010_2017[, common_cols],
+  df_2018_2024[, common_cols]
+) %>%
+  mutate(
+    JAHR = as.integer(JAHR),
+    # 2018–2021 nutzen andere TYPE-Bezeichnungen -> harmonisieren
+    TYPE = case_when(
+      TYPE == "original value"                    ~ "REP",
+      TYPE == "own contribution, calculated"      ~ "OWN",
+      TYPE == "overhead compensation, calculated" ~ "OHC",
+      TYPE == "research coordination, calculated" ~ "CRD",
+      TRUE ~ TYPE
+    ),
+    # Oberkategorie aus erster Ziffer der CH-Klasse ableiten
+    KLASSE_CH_OBER = case_when(
+      str_starts(KLASSE_CH, "1") ~ "Energieeffizienz",
+      str_starts(KLASSE_CH, "2") ~ "Erneuerbare Energien",
+      str_starts(KLASSE_CH, "3") ~ "Kernenergie",
+      str_starts(KLASSE_CH, "4") ~ "Querschnittsthemen",
+      TRUE ~ NA_character_
+    )
+  )
+
+cat(nrow(efstat_all), "Zeilen über", n_distinct(efstat_all$JAHR), "Jahre geladen\n")
+```
+
+# REP aggregieren
+
+## Auf 28-Klassen-Ebene (Modellebene)
+
+```{r}
+#| label: rep-aggregieren-28
+
+# Eine Zeile pro (Klasse x Jahr)
+rep_28 <- efstat_all %>%
+  filter(TYPE == "REP", !is.na(KLASSE_CH_OBER), !is.na(KLASSE_CH)) %>%
+  group_by(JAHR, KLASSE_CH, KLASSE_CH_OBER) %>%
+  summarise(REP_mio = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, .groups = "drop")
+
+cat("Anzahl Klassen:", n_distinct(rep_28$KLASSE_CH), "\n")
+cat("Anzahl Zeilen (Train 2010–2023):",
+    nrow(filter(rep_28, JAHR <= 2023)), "\n")
+```
+
+JAHR wird zentriert, damit der Random-Intercept den Wert am Mittelpunkt der Zeitreihe (2016.5) darstellt, nicht den Wert bei JAHR = 0. Das verbessert die numerische Stabilität und macht die Schätzer interpretierbarer.
+
+```{r}
+#| label: jahr-zentrieren
+JAHR_c_center <- mean(2010:2023)  # = 2016.5
+
+rep_28 <- rep_28 %>%
+  mutate(JAHR_c = JAHR - JAHR_c_center)
+
+train_28 <- rep_28 %>% filter(JAHR <= 2023)
+test_28  <- rep_28 %>% filter(JAHR == 2024)
+```
+
+## Auf Oberkategorie-Ebene (Vergleichsebene)
+
+Für den finalen Vergleich und die Naiv-Baseline werden die Klassenbeträge pro Oberkategorie aufsummiert.
+
+```{r}
+#| label: rep-aggregieren-ober
+rep_ober <- rep_28 %>%
+  group_by(JAHR, KLASSE_CH_OBER) %>%
+  summarise(REP_mio = sum(REP_mio), .groups = "drop")
+
+train_ober <- rep_ober %>% filter(JAHR <= 2023)
+test_ober  <- rep_ober %>% filter(JAHR == 2024)
+```
+
+## Datenverlauf visualisieren
+
+```{r}
+#| label: fig-zeitreihe
+#| fig-cap: "REP pro Oberkategorie 2010–2024."
+
+rep_ober %>%
+  ggplot(aes(x = JAHR, y = REP_mio, color = KLASSE_CH_OBER)) +
+  geom_line(linewidth = 0.9) +
+  geom_point(size = 2.2) +
+  scale_x_continuous(breaks = 2010:2024) +
+  labs(x = "Jahr", y = "REP [Mio. CHF]", color = "Oberkategorie") +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+# Modell 0: Naiv
+
+Wert 2023 = Prognose 2024.
+
+```{r}
+#| label: naiv
+naiv <- train_ober %>%
+  filter(JAHR == 2023) %>%
+  select(KLASSE_CH_OBER, pred_naiv = REP_mio)
+```
+
+# Modell 1: Random Intercept (LME-RI)
+
+Jede der 28 Klassen bekommt einen eigenen Achsenabschnitt (Random Intercept). Der Trend über die Zeit (JAHR_c) ist für alle Klassen gleich, nur das Ausgangsniveau unterscheidet sich. Die Oberkategorie-Zugehörigkeit ist als Fixed Effect enthalten, damit die vier Kategorien unterschiedliche Basisniveaus haben.
+
+**Formel:** `REP_mio ~ KLASSE_CH_OBER + JAHR_c + (1 | KLASSE_CH)`
+
+```{r}
+#| label: lme-ri
+m_ri <- lmer(
+  REP_mio ~ KLASSE_CH_OBER + JAHR_c + (1 | KLASSE_CH),
+  data = train_28, REML = TRUE
+)
+
+summary(m_ri)
+```
+
+Der `Variance`-Eintrag unter `Random effects` zeigt, wie gross die Streuung zwischen den Klassen ist. Ein grosser Wert bedeutet, dass die Klassen sich stark in ihrem Ausgangsniveau unterscheiden.
+
+## Fixed Effects
+
+R kodiert Kategorien als Dummies relativ zu einer Referenzkategorie. Hier ist **Energieeffizienz** die Referenz, ihr Niveau steckt im `(Intercept)`. Die anderen drei Kategorien zeigen ihre Abweichung davon.
+
+```{r}
+#| label: lme-ri-fixef
+fixef(m_ri) %>%
+  as_tibble(rownames = "Koeffizient") %>%
+  mutate(
+    Koeffizient = str_replace(Koeffizient, "^KLASSE_CH_OBER", ""),
+    Koeffizient = recode(Koeffizient,
+      "(Intercept)" = "Energieeffizienz (Referenz, Intercept)"),
+    value = round(value, 3)
+  ) %>%
+  kable(col.names = c("Koeffizient", "Schätzwert [Mio. CHF]"))
+```
+
+`JAHR_c` gibt an, um wie viele Mio. CHF der REP-Beitrag pro Jahr im Durchschnitt über alle Klassen steigt oder sinkt.
+
+## Vorhersage 2024
+
+Für jede Klasse wird JAHR = 2024 vorhergesagt, dann wird pro Oberkategorie aufsummiert.
+
+```{r}
+#| label: lme-ri-pred
+
+# Prädiktor-Dataframe: alle Klassen aus Trainingsperiode, JAHR = 2024
+klassen_ids <- train_28 %>%
+  distinct(KLASSE_CH, KLASSE_CH_OBER) %>%
+  mutate(JAHR = 2024, JAHR_c = 2024 - JAHR_c_center)
+
+pred_ri_klasse <- klassen_ids %>%
+  mutate(pred = predict(m_ri, newdata = ., allow.new.levels = TRUE))
+
+# Aufsummieren auf Oberkategorie
+pred_ri_ober <- pred_ri_klasse %>%
+  group_by(KLASSE_CH_OBER) %>%
+  summarise(pred_lme_ri = sum(pred), .groups = "drop")
+
+pred_ri_ober %>%
+  mutate(across(where(is.numeric), ~round(.x, 2))) %>%
+  kable(col.names = c("Oberkategorie", "LME-RI Prognose 2024 [Mio. CHF]"))
+```
+
+# Modell 2: Random Intercept + Random Slope (LME-RS)
+
+Erweiterung von Modell 1: Jede Klasse darf nun auch einen eigenen Trend haben (Random Slope auf JAHR_c). Das Modell kann damit abbilden, dass manche Klassen wachsen und andere stagnieren oder schrumpfen. Klassen mit wenig Daten werden zum gemeinsamen Durchschnittstrend hingezogen.
+
+**Formel:** `REP_mio ~ KLASSE_CH_OBER + JAHR_c + (1 + JAHR_c | KLASSE_CH)`
+
+```{r}
+#| label: lme-rs
+m_rs <- lmer(
+  REP_mio ~ KLASSE_CH_OBER + JAHR_c + (1 + JAHR_c | KLASSE_CH),
+  data = train_28, REML = TRUE
+)
+
+summary(m_rs)
+```
+
+Die Zeile `JAHR_c` unter `Random effects` zeigt, wie stark die klassenspezifischen Trends voneinander abweichen. Ein grosser Wert steht für heterogene Entwicklung über Klassen hinweg.
+
+## Fixed Effects
+
+```{r}
+#| label: lme-rs-fixef
+fixef(m_rs) %>%
+  as_tibble(rownames = "Koeffizient") %>%
+  mutate(
+    Koeffizient = str_replace(Koeffizient, "^KLASSE_CH_OBER", ""),
+    Koeffizient = recode(Koeffizient,
+      "(Intercept)" = "Energieeffizienz (Referenz, Intercept)"),
+    value = round(value, 3)
+  ) %>%
+  kable(col.names = c("Koeffizient", "Schätzwert [Mio. CHF]"))
+```
+
+## Klassenspezifische Trends (Random Slopes)
+
+```{r}
+#| label: fig-random-slopes
+#| fig-cap: "Geschätzte klassenspezifische Trends. Positive Werte stehen für wachsende Klassen, negative für schrumpfende."
+
+ranef(m_rs)$KLASSE_CH %>%
+  as_tibble(rownames = "KLASSE_CH") %>%
+  rename(intercept = `(Intercept)`, slope = JAHR_c) %>%
+  left_join(distinct(train_28, KLASSE_CH, KLASSE_CH_OBER), by = "KLASSE_CH") %>%
+  ggplot(aes(x = reorder(KLASSE_CH, slope), y = slope, fill = KLASSE_CH_OBER)) +
+  geom_col() +
+  coord_flip() +
+  labs(x = "CH-Klasse", y = "Random Slope [Mio. CHF/Jahr]", fill = "Oberkategorie") +
+  theme_minimal()
+```
+
+## Vorhersage 2024
+
+```{r}
+#| label: lme-rs-pred
+pred_rs_klasse <- klassen_ids %>%
+  mutate(pred = predict(m_rs, newdata = ., allow.new.levels = TRUE))
+
+pred_rs_ober <- pred_rs_klasse %>%
+  group_by(KLASSE_CH_OBER) %>%
+  summarise(pred_lme_rs = sum(pred), .groups = "drop")
+
+pred_rs_ober %>%
+  mutate(across(where(is.numeric), ~round(.x, 2))) %>%
+  kable(col.names = c("Oberkategorie", "LME-RS Prognose 2024 [Mio. CHF]"))
+```
+
+# Gesamtvergleich
+
+```{r}
+#| label: results-all
+results_all <- test_ober %>%
+  rename(actual = REP_mio) %>%
+  left_join(naiv,         by = "KLASSE_CH_OBER") %>%
+  left_join(pred_ri_ober, by = "KLASSE_CH_OBER") %>%
+  left_join(pred_rs_ober, by = "KLASSE_CH_OBER") %>%
+  mutate(
+    err_naiv   = pred_naiv   - actual,
+    err_lme_ri = pred_lme_ri - actual,
+    err_lme_rs = pred_lme_rs - actual,
+    pct_naiv   = err_naiv   / actual * 100,
+    pct_lme_ri = err_lme_ri / actual * 100,
+    pct_lme_rs = err_lme_rs / actual * 100
+  )
+
+results_all %>%
+  select(KLASSE_CH_OBER, actual,
+         pred_naiv, pred_lme_ri, pred_lme_rs,
+         pct_naiv, pct_lme_ri, pct_lme_rs) %>%
+  mutate(across(where(is.numeric), ~round(.x, 2))) %>%
+  rename(
+    Kategorie        = KLASSE_CH_OBER,
+    `Ist [Mio. CHF]` = actual,
+    `Naiv`           = pred_naiv,
+    `LME-RI`         = pred_lme_ri,
+    `LME-RS`         = pred_lme_rs,
+    `% Naiv`         = pct_naiv,
+    `% LME-RI`       = pct_lme_ri,
+    `% LME-RS`       = pct_lme_rs
+  ) %>%
+  kable()
+```
+
+```{r}
+#| label: eval-summary
+tibble(
+  Modell = c("Naiv", "LME-RI", "LME-RS"),
+  `MAE [Mio. CHF]` = c(
+    mean(abs(results_all$err_naiv)),
+    mean(abs(results_all$err_lme_ri)),
+    mean(abs(results_all$err_lme_rs))
+  ),
+  `RMSE [Mio. CHF]` = c(
+    sqrt(mean(results_all$err_naiv^2)),
+    sqrt(mean(results_all$err_lme_ri^2)),
+    sqrt(mean(results_all$err_lme_rs^2))
+  )
+) %>%
+  mutate(across(where(is.numeric), ~round(.x, 2))) %>%
+  kable()
+```
+
+```{r}
+#| label: fig-vergleich
+#| fig-cap: "Vorhersage vs. Ist-Wert 2024 pro Oberkategorie, alle Modelle."
+
+results_all %>%
+  select(KLASSE_CH_OBER,
+         `Ist 2024` = actual,
+         `Naiv`     = pred_naiv,
+         `LME-RI`   = pred_lme_ri,
+         `LME-RS`   = pred_lme_rs) %>%
+  pivot_longer(-KLASSE_CH_OBER, names_to = "Modell", values_to = "REP_mio") %>%
+  mutate(Modell = factor(Modell,
+    levels = c("Ist 2024", "Naiv", "LME-RI", "LME-RS"))) %>%
+  ggplot(aes(x = KLASSE_CH_OBER, y = REP_mio, fill = Modell)) +
+  geom_col(position = "dodge") +
+  labs(x = NULL, y = "REP [Mio. CHF]", fill = NULL) +
+  theme_minimal() +
+  theme(axis.text.x = element_text(angle = 20, hjust = 1))
+```
+
+# Fazit
+
+Das Naiv-Modell schneidet mit MAE 5.10 und RMSE 7.04 am besten ab. LME-RI erreicht MAE 11.98 und LME-RS MAE 10.11, beide deutlich schlechter als die Baseline.
+
+Der Hauptgrund: Die Trainingsdaten 2010–2023 enthalten einen langen strukturellen Rückgang, insbesondere bei Energieeffizienz (Peak 2014) und Erneuerbare Energien (Peak 2017). Das Modell extrapoliert diesen Abwärtstrend in 2024, obwohl sich die Kategorien 2024 stabilisiert haben oder leicht erholt haben. Der Vorjahreswert 2023 trifft die tatsächliche Entwicklung daher besser als jede langfristige Trendmodellierung.
+
+Besonders stark verfehlt LME-RI Querschnittsthemen mit -60.8%. Diese Kategorie ist von ca. 10 Mio. CHF (2010) auf rund 38 Mio. (2024) gewachsen, was im Trainingsset nach einem positiven Trend aussieht. Die Aggregation der Klassenprognosen unterschätzt den Gesamtwert trotzdem deutlich, weil einzelne Klassen mit wenig Daten stark zum Gesamtmittel gezogen werden.
+
+LME-RS reduziert den Fehler gegenüber LME-RI (MAE 10.11 vs. 11.98), da klassespezifische Trends den Gesamttrend teilweise korrigieren. Die Naiv-Baseline schlägt beide Varianten dennoch klar.
