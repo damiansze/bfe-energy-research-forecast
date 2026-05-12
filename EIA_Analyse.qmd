@@ -1,0 +1,64 @@
+---
+title: "IEA_Analyse"
+format: html
+editor: visual
+---
+
+```{r}
+# librarys
+library(tidyverse)
+library(dplyr)
+```
+
+## Daten Einlesen:
+
+```{r}
+df_1 <- read.csv("data/IEA_1.csv")
+
+df_2 <- read.csv("data/IEA_2.csv")
+
+df_1
+df_2
+```
+
+## Länder auswählen, die ähnlich zu der Schweiz sind
+
+```{r}
+df_country <- filter(df_2, COUNTRY %in% c("SWEDEN", "FINLAND", "FRANCE", "AUSTRIA", "ITALY", "GERMANY", "NORWAY"))
+
+df_country
+
+```
+
+## Unnötige Spalten aus dem df enfernen
+
+```{r}
+df_colums <- select(df_country, c("STRUCTURE_NAME", "COUNTRY", "Sector", "RDD_TECH", "Technology", "Type", "Unit", "TIME_PERIOD", "OBS_VALUE", "Qualifier", "UNIT_MULT", "Unit.multiplier", "DECIMALS"))
+
+df_colums
+```
+
+```{r}
+df_importend_col <- select(df_colums, c("COUNTRY", "TIME_PERIOD", "RDD_TECH", "OBS_VALUE"))
+df_importend_col
+```
+
+# Erkentnisse:
+
+obs_value sind die Gelder die pro jahr pro land in die jeweilige kategorie geflossen sind.
+
+**Wichtige spalten sind:**
+
+-   COUNTRY
+
+-   TIME_PERIOD
+
+-   RDD_TECH
+
+-   OBS_VALUE
+
+```{r}
+df_group <- group_by(df_importend_col, "COUNTRY")
+
+df_group
+```
