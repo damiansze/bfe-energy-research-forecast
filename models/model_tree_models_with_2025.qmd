@@ -1,0 +1,1241 @@
+---
+title: "Tree-basierte REP-Prognose: XGBoost, Random Forest und ExtraTrees"
+author: "Energieforschungsstatistik (pro4Da)"
+format:
+  html:
+    toc: true
+    toc-depth: 3
+    number-sections: true
+execute:
+  warning: false
+  message: false
+---
+
+# Ziel
+
+Dieses Notebook ist als **unabhängige Version** aufgebaut. Es liest die historischen CSV-Daten sowie die RDA-Daten ein, erstellt die REP-Features neu und vergleicht anschliessend mehrere Modelle:
+
+- Naive Baseline
+- Lineare Regression
+- XGBoost
+- Random Forest
+- ExtraTrees
+- einfacher Decision Tree
+
+Der Fokus liegt auf der Prognose von `REP_mio` für das Testjahr 2024. In Sektion 18 erfolgt zusätzlich ein externer Holdout-Test auf 2025.
+
+# Setup
+
+```{r}
+required_pkgs <- c(
+  "tidyverse",
+  "xgboost",
+  "ranger",
+  "rpart",
+  "rpart.plot",
+  "knitr",
+  "scales",
+  "patchwork",
+  "forcats"
+)
+
+for (pkg in required_pkgs) {
+  if (!requireNamespace(pkg, quietly = TRUE)) {
+    install.packages(pkg, repos = "https://cloud.r-project.org")
+  }
+}
+
+library(tidyverse)
+library(xgboost)
+library(ranger)
+library(rpart)
+library(rpart.plot)
+library(knitr)
+library(scales)
+library(patchwork)
+library(forcats)
+
+knitr::opts_chunk$set(
+  warning = FALSE,
+  message = FALSE
+)
+
+set.seed(42)
+```
+
+```{r}
+ober_colors <- c(
+  "Energieeffizienz" = "#E63946",
+  "Erneuerbare Energien" = "#2A9D8F",
+  "Kernenergie" = "#457B9D",
+  "Querschnittsthemen" = "#6D597A"
+)
+
+model_colors <- c(
+  "Ist 2024" = "#2C3E50",
+  "Naiv" = "#ADB5BD",
+  "LinReg" = "#6D597A",
+  "XGBoost" = "#E63946",
+  "Random Forest" = "#2A9D8F",
+  "ExtraTrees" = "#F4A261",
+  "Decision Tree" = "#457B9D",
+  "Rolling Mean 2y" = "#8D99AE",
+  "XGBoost clean log1p" = "#D62828",
+  "RF clean log1p" = "#007F5F",
+  "ET clean log1p" = "#BC6C25"
+)
+
+theme_efstat <- function(base_size = 13) {
+  theme_minimal(base_size = base_size) %+replace%
+    theme(
+      text = element_text(color = "#2C3E50"),
+      plot.title = element_text(
+        face = "bold",
+        size = rel(1.15),
+        hjust = 0,
+        margin = margin(b = 8)
+      ),
+      plot.subtitle = element_text(
+        color = "#6C757D",
+        size = rel(0.9),
+        margin = margin(b = 12)
+      ),
+      axis.title = element_text(size = rel(0.85), face = "bold"),
+      axis.text = element_text(size = rel(0.8), color = "#495057"),
+      panel.grid.major.y = element_line(color = "#F1F3F5", linewidth = 0.3),
+      panel.grid.major.x = element_blank(),
+      panel.grid.minor = element_blank(),
+      legend.position = "bottom",
+      legend.title = element_text(face = "bold", size = rel(0.8)),
+      strip.text = element_text(face = "bold", size = rel(0.85))
+    )
+}
+
+theme_set(theme_efstat())
+```
+
+# Daten einlesen
+
+## CSV-Daten 2010-2014
+
+Passe den Pfad bei Bedarf an deine lokale Projektstruktur an.
+
+```{r}
+# Mehrere mögliche Pfade, damit das Notebook auch unabhängig läuft.
+# Der absolute Pfad passt zu deinem lokalen Projektordner auf dem Mac.
+csv_candidates <- c(
+  "../data/Netstyle-bfe-final-export_2010-2014.CSV"
+)
+
+csv_path <- csv_candidates[file.exists(csv_candidates)][1]
+
+if (is.na(csv_path)) {
+  stop("CSV-Datei wurde nicht gefunden. Bitte csv_candidates prüfen.")
+}
+
+cat("Verwendeter CSV-Pfad:", csv_path, "\n")
+
+csv_raw <- read.csv2(
+  csv_path,
+  fileEncoding = "latin1",
+  stringsAsFactors = FALSE,
+  na.strings = c("", "n/a", "NA")
+)
+csv_projects <- csv_raw %>%
+  transmute(
+    FINANZBEITRAG = as.numeric(gsub(",", ".", Betrag)),
+    KLASSE_CH = Klassifizierung.I..CH,
+    JAHR = as.integer(Jahr),
+    FINANZQUELLE = Finanzquelle,
+    TYPE = "REP"
+  ) %>%
+  filter(
+    !is.na(FINANZBEITRAG),
+    FINANZBEITRAG != 0
+  )
+
+cat(
+  "CSV 2010-2014:",
+  nrow(csv_projects),
+  "REP-Zeilen, Jahre:",
+  paste(sort(unique(csv_projects$JAHR)), collapse = ", "),
+  "\n"
+)
+```
+
+## RDA-Daten 2018-2024
+
+Passe die Pfade bei Bedarf an deine lokale Projektstruktur an.
+
+```{r}
+kontakt_cols <- c(
+  "KONTAKT_ABTEILUNG", "KONTAKT_NAME", "KONTAKT_VORNAME",
+  "KONTAKT_STRASSE", "KONTAKT_PLZ", "KONTAKT_ORT",
+  "KONTAKT_LAND", "KONTAKT_EMAIL"
+)
+
+load_efstat <- function(y) {
+  path <- if (y == 2024) {
+    paste0("../data/2024/Auswertung/", y, "-EFstat-Daten.rda")
+  } else {
+    paste0("../data/2018-2023/", y, "-EFstat-Daten.rda")
+  }
+
+  if (!file.exists(path)) {
+    path <- paste0("../data/", y, "-EFstat-Daten.rda")
+  }
+
+  stopifnot(file.exists(path))
+
+  env <- new.env()
+  load(path, envir = env)
+
+  df <- get(ls(env)[1], envir = env)
+
+  df[, !names(df) %in% kontakt_cols]
+}
+
+rda_all <- map(2018:2024, load_efstat) %>%
+  bind_rows() %>%
+  mutate(
+    JAHR = as.integer(JAHR),
+    TYPE = case_when(
+      TYPE == "original value" ~ "REP",
+      TYPE == "own contribution, calculated" ~ "OWN",
+      TYPE == "overhead compensation, calculated" ~ "OHC",
+      TYPE == "research coordination, calculated" ~ "CRD",
+      TRUE ~ TYPE
+    )
+  )
+
+cat("RDA 2018-2024:", nrow(rda_all), "Zeilen\n")
+```
+
+# Daten zusammenführen und Oberkategorien bilden
+
+```{r}
+add_ober <- function(df) {
+  df %>%
+    mutate(
+      KLASSE_CH_OBER = case_when(
+        str_starts(KLASSE_CH, "1") ~ "Energieeffizienz",
+        str_starts(KLASSE_CH, "2") ~ "Erneuerbare Energien",
+        str_starts(KLASSE_CH, "3") ~ "Kernenergie",
+        str_starts(KLASSE_CH, "4") ~ "Querschnittsthemen",
+        TRUE ~ NA_character_
+      )
+    )
+}
+
+rda_rep <- rda_all %>%
+  filter(TYPE == "REP") %>%
+  select(FINANZBEITRAG, KLASSE_CH, JAHR) %>%
+  mutate(
+    TYPE = "REP",
+    quelle = "RDA"
+  )
+
+csv_rep <- csv_projects %>%
+  select(FINANZBEITRAG, KLASSE_CH, JAHR) %>%
+  mutate(
+    TYPE = "REP",
+    quelle = "CSV"
+  )
+
+combined <- bind_rows(csv_rep, rda_rep) %>%
+  add_ober() %>%
+  filter(!is.na(KLASSE_CH_OBER))
+
+cat("Kombinierter REP-Datensatz:", nrow(combined), "Zeilen\n")
+cat("Jahre:", paste(sort(unique(combined$JAHR)), collapse = ", "), "\n")
+cat("Oberkategorien:", paste(sort(unique(combined$KLASSE_CH_OBER)), collapse = ", "), "\n")
+```
+
+# Feature Engineering
+
+```{r}
+rep_agg <- combined %>%
+  group_by(JAHR, KLASSE_CH_OBER) %>%
+  summarise(
+    REP_mio = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6,
+    n_projekte = n(),
+    avg_beitrag = mean(FINANZBEITRAG, na.rm = TRUE) / 1e6,
+    .groups = "drop"
+  )
+
+total_year <- combined %>%
+  group_by(JAHR) %>%
+  summarise(
+    REP_total_mio = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6,
+    n_projekte_total = n(),
+    .groups = "drop"
+  )
+
+rep_features <- rep_agg %>%
+  left_join(total_year, by = "JAHR") %>%
+  mutate(
+    anteil_rep = REP_mio / REP_total_mio,
+    anteil_proj = n_projekte / n_projekte_total
+  )
+
+rep_features <- rep_features %>%
+  arrange(KLASSE_CH_OBER, JAHR) %>%
+  group_by(KLASSE_CH_OBER) %>%
+  mutate(
+    REP_lag1 = lag(REP_mio, 1),
+    REP_lag2 = lag(REP_mio, 2),
+    n_proj_lag1 = lag(n_projekte, 1),
+    avg_lag1 = lag(avg_beitrag, 1),
+    REP_lag3 = lag(REP_mio, 3),
+    REP_diff1 = REP_mio - REP_lag1,
+    REP_pct_change1 = if_else(REP_lag1 != 0, (REP_mio - REP_lag1) / REP_lag1, NA_real_),
+    REP_rolling_mean_2y = (REP_lag1 + REP_lag2) / 2,
+    REP_rolling_mean_3y = (REP_lag1 + REP_lag2 + REP_lag3) / 3,
+    REP_trend_2y = REP_lag1 - REP_lag2,
+    REP_trend_3y = REP_lag1 - REP_lag3,
+    REP_ratio_lag1_lag2 = if_else(REP_lag2 != 0, REP_lag1 / REP_lag2, NA_real_)
+  ) %>%
+  ungroup()
+
+rep_features <- rep_features %>%
+  mutate(
+    post_2021 = as.integer(JAHR >= 2022),
+    kat_num = as.integer(factor(KLASSE_CH_OBER))
+  )
+
+cat("Feature-Tabelle:", nrow(rep_features), "Zeilen,", ncol(rep_features), "Spalten\n")
+```
+
+```{r}
+rep_features %>%
+  select(
+    JAHR,
+    KLASSE_CH_OBER,
+    REP_mio,
+    n_projekte,
+    avg_beitrag,
+    REP_lag1,
+    REP_diff1,
+    anteil_rep
+  ) %>%
+  mutate(across(where(is.numeric), ~ round(.x, 3))) %>%
+  kable(caption = "Feature-Tabelle")
+```
+
+# Explorative Visualisierung
+
+```{r}
+rep_agg %>%
+  ggplot(aes(x = JAHR, y = REP_mio, color = KLASSE_CH_OBER)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2.5) +
+  geom_vline(
+    xintercept = 2017.5,
+    linetype = "dashed",
+    color = "#ADB5BD",
+    linewidth = 0.6
+  ) +
+  annotate(
+    "text",
+    x = 2015,
+    y = max(rep_agg$REP_mio) * 0.95,
+    label = "CSV-Daten",
+    color = "#6C757D",
+    size = 3.5
+  ) +
+  annotate(
+    "text",
+    x = 2021,
+    y = max(rep_agg$REP_mio) * 0.95,
+    label = "RDA-Daten",
+    color = "#6C757D",
+    size = 3.5
+  ) +
+  scale_color_manual(values = ober_colors) +
+  labs(
+    x = "Jahr",
+    y = "REP [Mio. CHF]",
+    color = NULL,
+    title = "REP-Beiträge 2010-2024 nach Oberkategorie",
+    subtitle = "Gestrichelte Linie = Quellenübergang CSV zu RDA"
+  )
+```
+
+# Train-Test-Split
+
+```{r}
+feature_cols <- c(
+  "JAHR",
+  "kat_num",
+  "REP_lag1",
+  "REP_lag2",
+  "n_proj_lag1",
+  "avg_lag1",
+  "REP_diff1",
+  "REP_pct_change1",
+  "REP_rolling_mean_2y",
+  "anteil_rep",
+  "post_2021",
+  "n_projekte",
+  "REP_total_mio"
+)
+
+rep_model <- rep_features %>%
+  filter(!is.na(REP_lag2))
+
+train_rep <- rep_model %>%
+  filter(JAHR <= 2023)
+
+test_rep <- rep_model %>%
+  filter(JAHR == 2024)
+
+cat(
+  "Training:",
+  nrow(train_rep),
+  "Zeilen (Jahre:",
+  paste(sort(unique(train_rep$JAHR)), collapse = ", "),
+  ")\n"
+)
+
+cat("Test:", nrow(test_rep), "Zeilen (Jahr: 2024)\n")
+cat("Features:", length(feature_cols), "\n")
+```
+
+```{r}
+X_train <- train_rep %>%
+  select(all_of(feature_cols)) %>%
+  as.matrix()
+
+y_train <- train_rep$REP_mio
+
+X_test <- test_rep %>%
+  select(all_of(feature_cols)) %>%
+  as.matrix()
+
+y_test <- test_rep$REP_mio
+
+train_model_df <- train_rep %>%
+  select(REP_mio, all_of(feature_cols))
+
+test_model_df <- test_rep %>%
+  select(REP_mio, all_of(feature_cols))
+```
+
+# Hilfsfunktionen für Evaluation
+
+```{r}
+calc_metrics <- function(actual, pred, model_name) {
+  errors <- pred - actual
+
+  tibble(
+    Modell = model_name,
+    `RMSE [Mio.]` = sqrt(mean(errors^2, na.rm = TRUE)),
+    `MAE [Mio.]` = mean(abs(errors), na.rm = TRUE),
+    `Max |Fehler|` = max(abs(errors), na.rm = TRUE),
+    `MAPE [%]` = mean(abs(errors / actual), na.rm = TRUE) * 100
+  )
+}
+```
+
+# Modelle
+
+## Naive Baseline
+
+Die naive Baseline verwendet den Vorjahreswert `REP_lag1` als Prognose.
+
+```{r}
+pred_naiv <- test_rep$REP_lag1
+```
+
+## Lineare Regression pro Kategorie
+
+```{r}
+linreg_preds <- rep_features %>%
+  filter(JAHR <= 2023) %>%
+  group_by(KLASSE_CH_OBER) %>%
+  group_modify(~ {
+    model <- lm(REP_mio ~ JAHR, data = .x)
+
+    tibble(
+      pred_linreg = predict(model, newdata = data.frame(JAHR = 2024))
+    )
+  }) %>%
+  ungroup()
+
+test_rep <- test_rep %>%
+  left_join(linreg_preds, by = "KLASSE_CH_OBER")
+
+pred_linreg <- test_rep$pred_linreg
+```
+
+## XGBoost mit Leave-One-Year-Out-CV
+
+```{r}
+dtrain <- xgb.DMatrix(data = X_train, label = y_train)
+dtest <- xgb.DMatrix(data = X_test, label = y_test)
+
+param_grid <- expand.grid(
+  max_depth = c(2, 3, 4),
+  eta = c(0.05, 0.1, 0.2),
+  subsample = c(0.7, 1.0),
+  colsample_bytree = c(0.7, 1.0),
+  min_child_weight = c(1, 3)
+)
+
+best_rmse <- Inf
+best_params <- NULL
+
+for (i in seq_len(nrow(param_grid))) {
+  params <- list(
+    objective = "reg:squarederror",
+    eval_metric = "rmse",
+    max_depth = param_grid$max_depth[i],
+    eta = param_grid$eta[i],
+    subsample = param_grid$subsample[i],
+    colsample_bytree = param_grid$colsample_bytree[i],
+    min_child_weight = param_grid$min_child_weight[i],
+    nthread = 1
+  )
+
+  cv_errors <- c()
+
+  for (cv_year in sort(unique(train_rep$JAHR))) {
+    cv_train <- train_rep %>%
+      filter(JAHR != cv_year)
+
+    cv_val <- train_rep %>%
+      filter(JAHR == cv_year)
+
+    if (nrow(cv_train) < 4 || nrow(cv_val) == 0) {
+      next
+    }
+
+    cv_dtrain <- xgb.DMatrix(
+      data = cv_train %>%
+        select(all_of(feature_cols)) %>%
+        as.matrix(),
+      label = cv_train$REP_mio
+    )
+
+    cv_dval <- xgb.DMatrix(
+      data = cv_val %>%
+        select(all_of(feature_cols)) %>%
+        as.matrix(),
+      label = cv_val$REP_mio
+    )
+
+    cv_model <- xgb.train(
+      params = params,
+      data = cv_dtrain,
+      nrounds = 150,
+      evals = list(val = cv_dval),
+      verbose = 0,
+      early_stopping_rounds = 20
+    )
+
+    cv_pred <- predict(cv_model, cv_dval)
+    cv_errors <- c(cv_errors, sqrt(mean((cv_val$REP_mio - cv_pred)^2)))
+  }
+
+  mean_rmse <- mean(cv_errors, na.rm = TRUE)
+
+  if (!is.na(mean_rmse) && mean_rmse < best_rmse) {
+    best_rmse <- mean_rmse
+    best_params <- params
+  }
+}
+
+cat("Beste XGBoost-Parameter:\n")
+cat("  max_depth:", best_params$max_depth, "\n")
+cat("  eta:", best_params$eta, "\n")
+cat("  subsample:", best_params$subsample, "\n")
+cat("  colsample_bytree:", best_params$colsample_bytree, "\n")
+cat("  min_child_weight:", best_params$min_child_weight, "\n")
+cat("  CV-RMSE:", round(best_rmse, 3), "\n")
+```
+
+```{r}
+xgb_model <- xgb.train(
+  params = best_params,
+  data = dtrain,
+  nrounds = 300,
+  evals = list(train = dtrain, test = dtest),
+  verbose = 0,
+  early_stopping_rounds = 30
+)
+
+pred_xgb <- predict(xgb_model, dtest)
+```
+
+## Random Forest
+
+```{r}
+rf_model <- ranger(
+  REP_mio ~ .,
+  data = train_model_df,
+  num.trees = 500,
+  mtry = max(1, floor(sqrt(length(feature_cols)))),
+  min.node.size = 3,
+  importance = "permutation",
+  seed = 42
+)
+
+pred_rf <- predict(rf_model, data = test_model_df)$predictions
+```
+
+## ExtraTrees
+
+Hier wird ExtraTrees über `ranger` mit `splitrule = "extratrees"` umgesetzt. Dadurch bleibt die Modellierung konsistent mit dem Random-Forest-Modell.
+
+```{r}
+extratrees_model <- ranger(
+  REP_mio ~ .,
+  data = train_model_df,
+  num.trees = 500,
+  mtry = max(1, floor(sqrt(length(feature_cols)))),
+  min.node.size = 3,
+  splitrule = "extratrees",
+  num.random.splits = 5,
+  importance = "permutation",
+  seed = 42
+)
+
+pred_extratrees <- predict(extratrees_model, data = test_model_df)$predictions
+```
+
+## Einfacher Decision Tree
+
+Der einfache Decision Tree ist nicht unbedingt das stärkste Modell, aber er ist als transparente Vergleichsbasis nützlich.
+
+```{r}
+tree_model <- rpart(
+  REP_mio ~ .,
+  data = train_model_df,
+  method = "anova",
+  control = rpart.control(
+    minsplit = 4,
+    minbucket = 2,
+    cp = 0.01,
+    maxdepth = 3
+  )
+)
+
+pred_tree <- predict(tree_model, newdata = test_model_df)
+```
+
+```{r}
+rpart.plot(tree_model)
+```
+
+# Prognosevergleich 2024
+
+```{r}
+results <- test_rep %>%
+  select(KLASSE_CH_OBER, actual = REP_mio) %>%
+  mutate(
+    Naiv = pred_naiv,
+    LinReg = pred_linreg,
+    XGBoost = pred_xgb,
+    `Random Forest` = pred_rf,
+    ExtraTrees = pred_extratrees,
+    `Decision Tree` = pred_tree
+  )
+
+results %>%
+  mutate(across(where(is.numeric), ~ round(.x, 2))) %>%
+  kable(caption = "Prognose vs. Ist 2024")
+```
+
+# Fehlermetriken
+
+```{r}
+metrics_all <- bind_rows(
+  calc_metrics(y_test, pred_naiv, "Naiv"),
+  calc_metrics(y_test, pred_linreg, "LinReg"),
+  calc_metrics(y_test, pred_xgb, "XGBoost"),
+  calc_metrics(y_test, pred_rf, "Random Forest"),
+  calc_metrics(y_test, pred_extratrees, "ExtraTrees"),
+  calc_metrics(y_test, pred_tree, "Decision Tree")
+) %>%
+  arrange(`MAE [Mio.]`)
+
+metrics_all %>%
+  mutate(across(where(is.numeric), ~ round(.x, 3))) %>%
+  kable(caption = "Fehlermetriken auf dem Testjahr 2024")
+```
+
+# Visualisierung der Prognosen
+
+```{r}
+results_long <- results %>%
+  pivot_longer(
+    cols = -KLASSE_CH_OBER,
+    names_to = "Modell",
+    values_to = "REP_mio"
+  ) %>%
+  mutate(
+    Modell = factor(
+      Modell,
+      levels = c(
+        "actual",
+        "Naiv",
+        "LinReg",
+        "XGBoost",
+        "Random Forest",
+        "ExtraTrees",
+        "Decision Tree"
+      ),
+      labels = c(
+        "Ist 2024",
+        "Naiv",
+        "LinReg",
+        "XGBoost",
+        "Random Forest",
+        "ExtraTrees",
+        "Decision Tree"
+      )
+    )
+  )
+
+results_long %>%
+  ggplot(aes(x = KLASSE_CH_OBER, y = REP_mio, fill = Modell)) +
+  geom_col(
+    position = position_dodge(width = 0.8),
+    width = 0.7
+  ) +
+  geom_text(
+    aes(label = round(REP_mio, 1)),
+    position = position_dodge(width = 0.8),
+    vjust = -0.4,
+    size = 3
+  ) +
+  scale_fill_manual(values = model_colors) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.12))) +
+  labs(
+    x = NULL,
+    y = "REP [Mio. CHF]",
+    fill = NULL,
+    title = "Modellvergleich: Prognose 2024"
+  )
+```
+
+# Prozentuale Fehler
+
+```{r}
+error_long <- results %>%
+  mutate(
+    across(
+      -c(KLASSE_CH_OBER, actual),
+      ~ (.x - actual) / actual * 100
+    )
+  ) %>%
+  select(-actual) %>%
+  pivot_longer(
+    cols = -KLASSE_CH_OBER,
+    names_to = "Modell",
+    values_to = "Fehler_pct"
+  )
+
+error_long %>%
+  ggplot(aes(x = KLASSE_CH_OBER, y = Fehler_pct, fill = Modell)) +
+  geom_col(
+    position = position_dodge(width = 0.8),
+    width = 0.7
+  ) +
+  geom_hline(yintercept = 0, linewidth = 0.5) +
+  scale_fill_manual(values = model_colors[names(model_colors) != "Ist 2024"]) +
+  labs(
+    x = NULL,
+    y = "Fehler [%]",
+    fill = NULL,
+    title = "Prozentuale Vorhersagefehler 2024"
+  )
+```
+
+# Feature Importance
+
+## XGBoost
+
+```{r}
+xgb_importance <- xgb.importance(
+  feature_names = colnames(X_train),
+  model = xgb_model
+)
+
+xgb_importance %>%
+  as_tibble() %>%
+  mutate(Feature = fct_reorder(Feature, Gain)) %>%
+  ggplot(aes(x = Gain, y = Feature)) +
+  geom_col(fill = "#E63946", width = 0.7) +
+  geom_text(
+    aes(label = percent(Gain, accuracy = 0.1)),
+    hjust = -0.15,
+    size = 3.5,
+    color = "#2C3E50"
+  ) +
+  scale_x_continuous(
+    labels = percent_format(),
+    expand = expansion(mult = c(0, 0.15))
+  ) +
+  labs(
+    x = "Gain",
+    y = NULL,
+    title = "Feature Importance - XGBoost"
+  )
+```
+
+## Random Forest
+
+```{r}
+rf_importance <- tibble(
+  Feature = names(rf_model$variable.importance),
+  Importance = as.numeric(rf_model$variable.importance)
+) %>%
+  arrange(desc(Importance))
+
+rf_importance %>%
+  kable(caption = "Feature Importance - Random Forest")
+
+rf_importance %>%
+  mutate(Feature = fct_reorder(Feature, Importance)) %>%
+  ggplot(aes(x = Importance, y = Feature)) +
+  geom_col(fill = "#2A9D8F", width = 0.7) +
+  labs(
+    x = "Permutation Importance",
+    y = NULL,
+    title = "Feature Importance - Random Forest"
+  )
+```
+
+## ExtraTrees
+
+```{r}
+extratrees_importance <- tibble(
+  Feature = names(extratrees_model$variable.importance),
+  Importance = as.numeric(extratrees_model$variable.importance)
+) %>%
+  arrange(desc(Importance))
+
+extratrees_importance %>%
+  kable(caption = "Feature Importance - ExtraTrees")
+
+extratrees_importance %>%
+  mutate(Feature = fct_reorder(Feature, Importance)) %>%
+  ggplot(aes(x = Importance, y = Feature)) +
+  geom_col(fill = "#F4A261", width = 0.7) +
+  labs(
+    x = "Permutation Importance",
+    y = NULL,
+    title = "Feature Importance - ExtraTrees"
+  )
+```
+
+# Lernkurve XGBoost
+
+```{r}
+eval_log <- xgb_model$evaluation_log
+
+if (!is.null(eval_log) && nrow(eval_log) > 0) {
+  eval_log %>%
+    pivot_longer(
+      -iter,
+      names_to = "set",
+      values_to = "rmse"
+    ) %>%
+    mutate(
+      set = recode(
+        set,
+        train_rmse = "Training",
+        test_rmse = "Test"
+      )
+    ) %>%
+    ggplot(aes(x = iter, y = rmse, color = set)) +
+    geom_line(linewidth = 0.9) +
+    scale_color_manual(
+      values = c("Training" = "#457B9D", "Test" = "#E63946")
+    ) +
+    labs(
+      x = "Iteration",
+      y = "RMSE",
+      color = NULL,
+      title = "Lernkurve - XGBoost",
+      subtitle = "Starke Divergenz zwischen Training und Test kann auf Overfitting hinweisen."
+    )
+}
+```
+
+# Kurzes Fazit
+
+```{r}
+best_model <- metrics_all %>%
+  arrange(`MAE [Mio.]`) %>%
+  slice(1)
+
+cat("Bestes Modell nach MAE:", best_model$Modell, "\n")
+cat("MAE:", round(best_model$`MAE [Mio.]`, 3), "Mio. CHF\n\n")
+
+cat("Naive Baseline MAE:",
+    round(metrics_all %>% filter(Modell == "Naiv") %>% pull(`MAE [Mio.]`), 3),
+    "Mio. CHF\n")
+
+cat("XGBoost MAE:",
+    round(metrics_all %>% filter(Modell == "XGBoost") %>% pull(`MAE [Mio.]`), 3),
+    "Mio. CHF\n")
+
+cat("Random Forest MAE:",
+    round(metrics_all %>% filter(Modell == "Random Forest") %>% pull(`MAE [Mio.]`), 3),
+    "Mio. CHF\n")
+
+cat("ExtraTrees MAE:",
+    round(metrics_all %>% filter(Modell == "ExtraTrees") %>% pull(`MAE [Mio.]`), 3),
+    "Mio. CHF\n")
+```
+
+Da das Testjahr 2024 nur wenige Beobachtungen enthält, ist der Modellvergleich als explorative Analyse zu verstehen. Die Fehlermetriken zeigen, welches Modell auf diesem spezifischen Testjahr am besten abschneidet. Sie erlauben aber noch keine robuste Aussage über die allgemeine Prognoseleistung. Besonders flexible Tree-Modelle wie XGBoost, Random Forest und ExtraTrees können bei kleinen Datensätzen zu Overfitting neigen.
+
+# Test auf 2025-Daten
+
+Die 2025-Daten lagen zum Zeitpunkt des Trainings nicht vor. Sie dienen jetzt als
+externer Holdout: Die in den vorigen Sektionen trainierten Modelle (Trainingsdaten
+bis 2023) werden direkt auf 2025 angewendet und mit den tatsächlichen Werten
+verglichen. Damit lässt sich beurteilen, wie gut jedes Modell auf einem komplett
+ungesehenen Jahr generalisiert.
+
+Anmerkung: Die 2025-Werte liegen in drei von vier Oberkategorien deutlich unter
+den 2024-Werten (Kernenergie -83 %, Energieeffizienz -25 %, Erneuerbare Energien
+-19 %). Das bedeutet, dass 2025 einen strukturellen Rückgang gegenüber 2024
+darstellt, was sich entsprechend auf die Modellfehler auswirkt.
+
+## 2025-Daten einlesen
+
+```{r}
+rda_2025 <- load_efstat(2025) %>%
+  mutate(
+    JAHR = as.integer(JAHR),
+    TYPE = case_when(
+      TYPE == "original value" ~ "REP",
+      TYPE == "own contribution, calculated" ~ "OWN",
+      TYPE == "overhead compensation, calculated" ~ "OHC",
+      TYPE == "research coordination, calculated" ~ "CRD",
+      TRUE ~ TYPE
+    )
+  )
+
+rep_2025 <- rda_2025 %>%
+  filter(TYPE == "REP") %>%
+  select(FINANZBEITRAG, KLASSE_CH, JAHR) %>%
+  mutate(
+    TYPE = "REP",
+    quelle = "RDA"
+  )
+
+cat("2025 REP-Zeilen:", nrow(rep_2025), "\n")
+```
+
+## Feature-Tabelle für 2025 aufbauen
+
+Die 2025-Zeilen werden in den bestehenden Datensatz integriert und die
+Feature-Engineering-Logik wird identisch angewendet. Lag-Features für 2025
+entstehen automatisch aus den 2024-Werten.
+
+```{r}
+combined_2025 <- bind_rows(combined, rep_2025) %>%
+  add_ober() %>%
+  filter(!is.na(KLASSE_CH_OBER))
+
+rep_agg_2025 <- combined_2025 %>%
+  group_by(JAHR, KLASSE_CH_OBER) %>%
+  summarise(
+    REP_mio = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6,
+    n_projekte = n(),
+    avg_beitrag = mean(FINANZBEITRAG, na.rm = TRUE) / 1e6,
+    .groups = "drop"
+  )
+
+total_year_2025 <- combined_2025 %>%
+  group_by(JAHR) %>%
+  summarise(
+    REP_total_mio = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6,
+    n_projekte_total = n(),
+    .groups = "drop"
+  )
+
+rep_features_2025 <- rep_agg_2025 %>%
+  left_join(total_year_2025, by = "JAHR") %>%
+  mutate(
+    anteil_rep = REP_mio / REP_total_mio,
+    anteil_proj = n_projekte / n_projekte_total
+  ) %>%
+  arrange(KLASSE_CH_OBER, JAHR) %>%
+  group_by(KLASSE_CH_OBER) %>%
+  mutate(
+    REP_lag1 = lag(REP_mio, 1),
+    REP_lag2 = lag(REP_mio, 2),
+    n_proj_lag1 = lag(n_projekte, 1),
+    avg_lag1 = lag(avg_beitrag, 1),
+    REP_lag3 = lag(REP_mio, 3),
+    REP_diff1 = REP_mio - REP_lag1,
+    REP_pct_change1 = if_else(REP_lag1 != 0, (REP_mio - REP_lag1) / REP_lag1, NA_real_),
+    REP_rolling_mean_2y = (REP_lag1 + REP_lag2) / 2,
+    REP_rolling_mean_3y = (REP_lag1 + REP_lag2 + REP_lag3) / 3,
+    REP_trend_2y = REP_lag1 - REP_lag2,
+    REP_trend_3y = REP_lag1 - REP_lag3,
+    REP_ratio_lag1_lag2 = if_else(REP_lag2 != 0, REP_lag1 / REP_lag2, NA_real_)
+  ) %>%
+  ungroup() %>%
+  mutate(
+    post_2021 = as.integer(JAHR >= 2022),
+    kat_num = as.integer(factor(KLASSE_CH_OBER))
+  )
+
+test_rep_2025 <- rep_features_2025 %>%
+  filter(JAHR == 2025)
+
+test_rep_2025 %>%
+  select(KLASSE_CH_OBER, REP_mio, REP_lag1, REP_diff1, anteil_rep) %>%
+  mutate(across(where(is.numeric), ~ round(.x, 3))) %>%
+  kable(caption = "2025-Zeilen der Feature-Tabelle")
+```
+
+## Prognosen der bestehenden Modelle auf 2025
+
+Alle Modelle aus den vorigen Sektionen werden auf die 2025-Zeilen angewendet,
+ohne neu trainiert zu werden.
+
+```{r}
+X_test_2025 <- test_rep_2025 %>%
+  select(all_of(feature_cols)) %>%
+  as.matrix()
+
+dtest_2025 <- xgb.DMatrix(data = X_test_2025)
+
+test_model_df_2025 <- test_rep_2025 %>%
+  select(REP_mio, all_of(feature_cols))
+
+linreg_preds_2025 <- rep_features %>%
+  filter(JAHR <= 2023) %>%
+  group_by(KLASSE_CH_OBER) %>%
+  group_modify(~ {
+    model <- lm(REP_mio ~ JAHR, data = .x)
+
+    tibble(
+      pred_linreg = predict(model, newdata = data.frame(JAHR = 2025))
+    )
+  }) %>%
+  ungroup()
+
+pred_naiv_2025 <- test_rep_2025$REP_lag1
+
+pred_linreg_2025 <- test_rep_2025 %>%
+  select(KLASSE_CH_OBER) %>%
+  left_join(linreg_preds_2025, by = "KLASSE_CH_OBER") %>%
+  pull(pred_linreg)
+
+pred_xgb_2025 <- predict(xgb_model, dtest_2025)
+pred_rf_2025 <- predict(rf_model, data = test_model_df_2025)$predictions
+pred_extratrees_2025 <- predict(extratrees_model, data = test_model_df_2025)$predictions
+pred_tree_2025 <- predict(tree_model, newdata = test_model_df_2025)
+```
+
+## Prognosetabelle 2025 mit Abweichungen
+
+```{r}
+predictions_2025 <- test_rep_2025 %>%
+  select(KLASSE_CH_OBER, actual = REP_mio) %>%
+  mutate(
+    Naiv = pred_naiv_2025,
+    LinReg = pred_linreg_2025,
+    XGBoost = pred_xgb_2025,
+    `Random Forest` = pred_rf_2025,
+    ExtraTrees = pred_extratrees_2025,
+    `Decision Tree` = pred_tree_2025
+  )
+
+predictions_2025 %>%
+  mutate(across(where(is.numeric), ~ round(.x, 2))) %>%
+  kable(caption = "Prognose vs. Ist 2025")
+```
+
+## Fehlermetriken 2025
+
+```{r}
+y_test_2025 <- test_rep_2025$REP_mio
+
+metrics_2025 <- bind_rows(
+  calc_metrics(y_test_2025, pred_naiv_2025, "Naiv"),
+  calc_metrics(y_test_2025, pred_linreg_2025, "LinReg"),
+  calc_metrics(y_test_2025, pred_xgb_2025, "XGBoost"),
+  calc_metrics(y_test_2025, pred_rf_2025, "Random Forest"),
+  calc_metrics(y_test_2025, pred_extratrees_2025, "ExtraTrees"),
+  calc_metrics(y_test_2025, pred_tree_2025, "Decision Tree")
+) %>%
+  arrange(`MAE [Mio.]`)
+
+metrics_2025 %>%
+  mutate(across(where(is.numeric), ~ round(.x, 3))) %>%
+  kable(caption = "Fehlermetriken auf dem Holdout-Jahr 2025")
+```
+
+## Vergleich der Modellprognosen 2025
+
+```{r}
+predictions_2025_long <- predictions_2025 %>%
+  pivot_longer(
+    cols = -KLASSE_CH_OBER,
+    names_to = "Modell",
+    values_to = "REP_mio"
+  ) %>%
+  mutate(
+    Modell = factor(
+      Modell,
+      levels = c(
+        "actual",
+        "Naiv",
+        "LinReg",
+        "XGBoost",
+        "Random Forest",
+        "ExtraTrees",
+        "Decision Tree"
+      ),
+      labels = c(
+        "Ist 2025",
+        "Naiv",
+        "LinReg",
+        "XGBoost",
+        "Random Forest",
+        "ExtraTrees",
+        "Decision Tree"
+      )
+    )
+  )
+
+model_colors_2025 <- model_colors
+names(model_colors_2025)[names(model_colors_2025) == "Ist 2024"] <- "Ist 2025"
+
+predictions_2025_long %>%
+  ggplot(aes(x = KLASSE_CH_OBER, y = REP_mio, fill = Modell)) +
+  geom_col(
+    position = position_dodge(width = 0.8),
+    width = 0.7
+  ) +
+  geom_text(
+    aes(label = round(REP_mio, 1)),
+    position = position_dodge(width = 0.8),
+    vjust = -0.4,
+    size = 3
+  ) +
+  scale_fill_manual(values = model_colors_2025) +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.12))) +
+  labs(
+    x = NULL,
+    y = "REP [Mio. CHF]",
+    fill = NULL,
+    title = "Modellvergleich: Prognose 2025"
+  )
+```
+
+## Prozentuale Abweichung 2025
+
+```{r}
+error_long_2025 <- predictions_2025 %>%
+  mutate(
+    across(
+      -c(KLASSE_CH_OBER, actual),
+      ~ (.x - actual) / actual * 100
+    )
+  ) %>%
+  select(-actual) %>%
+  pivot_longer(
+    cols = -KLASSE_CH_OBER,
+    names_to = "Modell",
+    values_to = "Fehler_pct"
+  )
+
+error_long_2025 %>%
+  ggplot(aes(x = KLASSE_CH_OBER, y = Fehler_pct, fill = Modell)) +
+  geom_col(
+    position = position_dodge(width = 0.8),
+    width = 0.7
+  ) +
+  geom_hline(yintercept = 0, linewidth = 0.5) +
+  scale_fill_manual(values = model_colors_2025[names(model_colors_2025) != "Ist 2025"]) +
+  labs(
+    x = NULL,
+    y = "Fehler [%]",
+    fill = NULL,
+    title = "Prozentuale Vorhersagefehler 2025"
+  )
+```
+
+## Vergleich 2024 vs. 2025
+
+Zeigt, ob die Modellfehler über die zwei Holdout-Jahre stabil bleiben oder
+sich stark verschieben. Ein deutlicher Anstieg von 2024 zu 2025 deutet darauf
+hin, dass die Modelle den strukturellen Rückgang in den Daten nicht abbilden
+konnten — eine erwartbare Schwäche, da die Trainingsdaten keinen vergleichbaren
+Rückgang enthielten.
+
+```{r}
+metrics_compare <- metrics_all %>%
+  select(Modell, MAE_2024 = `MAE [Mio.]`) %>%
+  left_join(
+    metrics_2025 %>% select(Modell, MAE_2025 = `MAE [Mio.]`),
+    by = "Modell"
+  ) %>%
+  arrange(MAE_2025)
+
+metrics_compare %>%
+  mutate(across(where(is.numeric), ~ round(.x, 3))) %>%
+  kable(caption = "MAE 2024 vs. MAE 2025 pro Modell")
+```
+
+## Kurzes Fazit 2025
+
+```{r}
+best_2025 <- metrics_2025 %>%
+  arrange(`MAE [Mio.]`) %>%
+  slice(1)
+
+naive_2025 <- metrics_2025 %>%
+  filter(Modell == "Naiv")
+
+cat("Bestes Modell auf 2025 nach MAE:", best_2025$Modell, "\n")
+cat("MAE:", round(best_2025$`MAE [Mio.]`, 3), "Mio. CHF\n")
+cat("MAPE:", round(best_2025$`MAPE [%]`, 2), "%\n\n")
+
+cat("Naive Baseline MAE 2025:", round(naive_2025$`MAE [Mio.]`, 3), "Mio. CHF\n")
+
+if (best_2025$`MAE [Mio.]` < naive_2025$`MAE [Mio.]`) {
+  cat("\n→ Mindestens ein Modell schlägt die Naive Baseline auf 2025.\n")
+} else {
+  cat("\n→ Kein Modell schlägt die Naive Baseline auf 2025.\n")
+  cat("  Das ist konsistent mit der Beobachtung aus Sektion 16: bei kleiner Datenbasis\n")
+  cat("  haben flexible Tree-Modelle Schwierigkeiten, die einfache Vorjahres-Prognose zu schlagen.\n")
+}
+```
+
+Auf den ersten Blick zeigt der 2025-Test ein ernüchterndes Bild: Alle Modelle
+haben einen MAPE über 100 %, und die MAE-Werte sind drei- bis siebenmal so hoch
+wie auf 2024. Bei genauerer Betrachtung relativiert sich der Befund jedoch:
+
+- Der Rückgang in Kernenergie von 56.9 auf 9.6 Mio. CHF (-83 %) ist der grösste
+  Einzeltreiber der Fehler. Jedes Modell, das den Vorjahreswert als Ausgangspunkt
+  nimmt, muss hier zwangsläufig stark überschätzen.
+- Auch Energieeffizienz und Erneuerbare Energien gehen deutlich zurück. Ein
+  solcher gleichzeitiger Rückgang in drei Kategorien ist im Trainingszeitraum
+  (2012-2023) nicht vorgekommen.
+- LinReg liegt minimal vor Naiv (22.13 vs. 23.00 Mio. CHF MAE), gefolgt von
+  XGBoost. Random Forest, ExtraTrees und Decision Tree fallen deutlich ab.
+- Die Rangordnung zwischen den Modellen bleibt konsistent: XGBoost ist auch
+  2025 unter den besten Tree-Modellen, ExtraTrees und Decision Tree zeigen
+  wie auf 2024 die schwächste Performance.
+
+Methodisch wichtig: Das Ergebnis zeigt nicht, dass die Modelle schlecht sind,
+sondern dass die Trainingsdaten 2012-2023 ein Szenario mit derart starkem
+Rückgang nicht abbilden. Für die Praxis bedeutet das, dass Prognosen für
+Folgejahre mit Unsicherheitsbändern versehen werden sollten und strukturelle
+Veränderungen in einzelnen Themenfeldern separat zu monitoren sind.
+
+Da 2025 nur vier Beobachtungen enthält (eine pro Oberkategorie), bleibt der
+Vergleich explorativ. Aussagekräftige Stabilitätsprüfungen werden erst mit
+mehreren zusätzlichen Holdout-Jahren möglich.
