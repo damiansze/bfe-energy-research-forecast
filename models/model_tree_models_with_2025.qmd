@@ -13,7 +13,7 @@ execute:
 
 # Ziel
 
-Dieses Notebook ist als **unabhängige Version** aufgebaut. Es liest die historischen CSV-Daten sowie die RDA-Daten ein, erstellt die REP-Features neu und vergleicht anschliessend mehrere Modelle:
+Dieses Notebook ist als **unabhängige Version** aufgebaut. Es liest die historischen RDA-Daten (2010-2017) sowie die jährlichen RDA-Daten (2018-2024) ein, erstellt die REP-Features neu und vergleicht anschliessend mehrere Modelle:
 
 - Naive Baseline
 - Lineare Regression
@@ -116,56 +116,11 @@ theme_set(theme_efstat())
 
 # Daten einlesen
 
-## CSV-Daten 2010-2014
+## RDA-Daten 2010-2017
 
-Passe den Pfad bei Bedarf an deine lokale Projektstruktur an.
-
-```{r}
-# Mehrere mögliche Pfade, damit das Notebook auch unabhängig läuft.
-# Der absolute Pfad passt zu deinem lokalen Projektordner auf dem Mac.
-csv_candidates <- c(
-  "../data/Netstyle-bfe-final-export_2010-2014.CSV"
-)
-
-csv_path <- csv_candidates[file.exists(csv_candidates)][1]
-
-if (is.na(csv_path)) {
-  stop("CSV-Datei wurde nicht gefunden. Bitte csv_candidates prüfen.")
-}
-
-cat("Verwendeter CSV-Pfad:", csv_path, "\n")
-
-csv_raw <- read.csv2(
-  csv_path,
-  fileEncoding = "latin1",
-  stringsAsFactors = FALSE,
-  na.strings = c("", "n/a", "NA")
-)
-csv_projects <- csv_raw %>%
-  transmute(
-    FINANZBEITRAG = as.numeric(gsub(",", ".", Betrag)),
-    KLASSE_CH = Klassifizierung.I..CH,
-    JAHR = as.integer(Jahr),
-    FINANZQUELLE = Finanzquelle,
-    TYPE = "REP"
-  ) %>%
-  filter(
-    !is.na(FINANZBEITRAG),
-    FINANZBEITRAG != 0
-  )
-
-cat(
-  "CSV 2010-2014:",
-  nrow(csv_projects),
-  "REP-Zeilen, Jahre:",
-  paste(sort(unique(csv_projects$JAHR)), collapse = ", "),
-  "\n"
-)
-```
-
-## RDA-Daten 2018-2024
-
-Passe die Pfade bei Bedarf an deine lokale Projektstruktur an.
+Die historischen Daten 2010-2017 wurden vom BFE als zusammengeführte RDA-Datei
+bereitgestellt (`2010-2017-EFstat-Daten.rda`). `load_efstat()` wird hier
+definiert und in Sektion 3.2 für die Jahresdateien wiederverwendet.
 
 ```{r}
 kontakt_cols <- c(
@@ -194,7 +149,49 @@ load_efstat <- function(y) {
 
   df[, !names(df) %in% kontakt_cols]
 }
+```
 
+```{r}
+rda_2010_2017 <- load_efstat("2010-2017") %>%
+  mutate(
+    JAHR = as.integer(JAHR),
+    TYPE = case_when(
+      TYPE == "original value" ~ "REP",
+      TYPE == "own contribution, calculated" ~ "OWN",
+      TYPE == "overhead compensation, calculated" ~ "OHC",
+      TYPE == "research coordination, calculated" ~ "CRD",
+      TRUE ~ TYPE
+    )
+  )
+
+csv_projects <- rda_2010_2017 %>%
+  filter(TYPE == "REP") %>%
+  transmute(
+    FINANZBEITRAG,
+    KLASSE_CH,
+    JAHR,
+    FINANZQUELLE,
+    TYPE = "REP"
+  ) %>%
+  filter(
+    !is.na(FINANZBEITRAG),
+    FINANZBEITRAG != 0
+  )
+
+cat(
+  "RDA 2010-2017:",
+  nrow(csv_projects),
+  "REP-Zeilen, Jahre:",
+  paste(sort(unique(csv_projects$JAHR)), collapse = ", "),
+  "\n"
+)
+```
+
+## RDA-Daten 2018-2024
+
+Passe die Pfade bei Bedarf an deine lokale Projektstruktur an.
+
+```{r}
 rda_all <- map(2018:2024, load_efstat) %>%
   bind_rows() %>%
   mutate(
@@ -239,7 +236,7 @@ csv_rep <- csv_projects %>%
   select(FINANZBEITRAG, KLASSE_CH, JAHR) %>%
   mutate(
     TYPE = "REP",
-    quelle = "CSV"
+    quelle = "RDA_hist"
   )
 
 combined <- bind_rows(csv_rep, rda_rep) %>%
@@ -337,9 +334,9 @@ rep_agg %>%
   ) +
   annotate(
     "text",
-    x = 2015,
+    x = 2014,
     y = max(rep_agg$REP_mio) * 0.95,
-    label = "CSV-Daten",
+    label = "RDA 2010-2017",
     color = "#6C757D",
     size = 3.5
   ) +
@@ -347,7 +344,7 @@ rep_agg %>%
     "text",
     x = 2021,
     y = max(rep_agg$REP_mio) * 0.95,
-    label = "RDA-Daten",
+    label = "RDA 2018-2024",
     color = "#6C757D",
     size = 3.5
   ) +
@@ -357,7 +354,7 @@ rep_agg %>%
     y = "REP [Mio. CHF]",
     color = NULL,
     title = "REP-Beiträge 2010-2024 nach Oberkategorie",
-    subtitle = "Gestrichelte Linie = Quellenübergang CSV zu RDA"
+    subtitle = "Gestrichelte Linie = Quellenübergang historische RDA zu jährlichen RDA"
   )
 ```
 
