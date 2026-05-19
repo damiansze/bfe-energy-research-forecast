@@ -1,7 +1,9 @@
 ---
 title: "final_xgboost"
-format: html
-editor: visual
+lang: de
+format:
+  html:
+    embed-resources: true
 ---
 
 ## Einleitung
@@ -48,8 +50,10 @@ set.seed(42)
 
 ```{r}
 # ------------------------------------------------------------
-# RDA-Daten 2018-2025 einlesen
+# Alle EFstat-RDA-Daten aus dem data-Ordner einlesen
 # ------------------------------------------------------------
+
+library(tidyverse)
 
 kontakt_cols <- c(
   "KONTAKT_ABTEILUNG", "KONTAKT_NAME", "KONTAKT_VORNAME",
@@ -57,36 +61,32 @@ kontakt_cols <- c(
   "KONTAKT_LAND", "KONTAKT_EMAIL"
 )
 
-load_efstat <- function(y) {
+data_dir <- "../data"
+
+rda_files <- list.files(
+  path = data_dir,
+  pattern = "EFstat-Daten\\.rda$",
+  full.names = TRUE
+)
+
+if (length(rda_files) == 0) {
+  stop("Keine EFstat-RDA-Dateien im data-Ordner gefunden.")
+}
+
+load_efstat_file <- function(path) {
   
-  possible_paths <- c(
-    paste0("../data/", y, "/Auswertung/", y, "-EFstat-Daten.rda"),
-    paste0("../data/2018-2025/", y, "-EFstat-Daten.rda"),
-    paste0("../data/2018-2024/", y, "-EFstat-Daten.rda"),
-    paste0("../data/2018-2023/", y, "-EFstat-Daten.rda"),
-    paste0("../data/", y, "-EFstat-Daten.rda"),
-    paste0("data/", y, "-EFstat-Daten.rda"),
-    paste0(y, "-EFstat-Daten.rda")
-  )
-  
-  path <- possible_paths[file.exists(possible_paths)][1]
-  
-  if (is.na(path)) {
-    stop(paste("RDA-Datei für Jahr", y, "wurde nicht gefunden."))
-  }
-  
-  cat("Lade Jahr", y, "aus:", path, "\n")
+  cat("Lade Datei:", path, "\n")
   
   env <- new.env()
   load(path, envir = env)
   
   df <- get(ls(env)[1], envir = env)
   
-  df[, !names(df) %in% kontakt_cols]
+  df %>%
+    select(-any_of(kontakt_cols))
 }
 
-rda_all <- map(2018:2025, load_efstat) %>%
-  bind_rows() %>%
+rda_all <- map_dfr(rda_files, load_efstat_file) %>%
   mutate(
     JAHR = as.integer(JAHR),
     TYPE = case_when(
@@ -98,53 +98,9 @@ rda_all <- map(2018:2025, load_efstat) %>%
     )
   )
 
-cat("RDA 2018-2025:", nrow(rda_all), "Zeilen\n")
+cat("RDA-Dateien geladen:", length(rda_files), "\n")
+cat("RDA gesamt:", nrow(rda_all), "Zeilen\n")
 cat("Jahre:", paste(sort(unique(rda_all$JAHR)), collapse = ", "), "\n")
-```
-
-```{r}
-# ------------------------------------------------------------
-# CSV-Daten 2010-2014 einlesen
-# ------------------------------------------------------------
-
-csv_candidates <- c(
-  "../data/Netstyle-bfe-final-export_2010-2014.CSV",
-  "../data/files (1)/Netstyle-bfe-final-export_2010-2014.CSV",
-  "data/Netstyle-bfe-final-export_2010-2014.CSV",
-  "Netstyle-bfe-final-export_2010-2014.CSV"
-)
-
-csv_path <- csv_candidates[file.exists(csv_candidates)][1]
-
-cat("Verwendeter CSV-Pfad:", csv_path, "\n")
-
-csv_raw <- read.csv2(
-  csv_path,
-  fileEncoding = "latin1",
-  stringsAsFactors = FALSE,
-  na.strings = c("", "n/a", "NA")
-)
-
-csv_projects <- csv_raw %>%
-  transmute(
-    FINANZBEITRAG = as.numeric(gsub(",", ".", Betrag)),
-    KLASSE_CH = Klassifizierung.I..CH,
-    JAHR = as.integer(Jahr),
-    FINANZQUELLE = Finanzquelle,
-    TYPE = "REP"
-  ) %>%
-  filter(
-    !is.na(FINANZBEITRAG),
-    FINANZBEITRAG != 0
-  )
-
-cat(
-  "CSV 2010-2014:",
-  nrow(csv_projects),
-  "REP-Zeilen, Jahre:",
-  paste(sort(unique(csv_projects$JAHR)), collapse = ", "),
-  "\n"
-)
 ```
 
 ### REP-Daten zusammenführen
@@ -181,14 +137,7 @@ rda_rep <- rda_all %>%
     quelle = "RDA"
   )
 
-csv_rep <- csv_projects %>%
-  select(FINANZBEITRAG, KLASSE_CH, JAHR) %>%
-  mutate(
-    TYPE = "REP",
-    quelle = "CSV"
-  )
-
-combined <- bind_rows(csv_rep, rda_rep) %>%
+combined <- bind_rows(rda_rep) %>%
   add_ober() %>%
   filter(!is.na(KLASSE_CH_OBER))
 
@@ -245,10 +194,11 @@ rep_features <- rep_features %>%
     n_proj_lag1 = lag(n_projekte, 1),
     avg_lag1 = lag(avg_beitrag, 1),
     
-    REP_diff1 = REP_mio - REP_lag1,
-    REP_pct_change1 = if_else(
-      REP_lag1 != 0,
-      (REP_mio - REP_lag1) / REP_lag1,
+    REP_diff_lag1 = REP_lag1 - REP_lag2,
+
+    REP_pct_change_lag1 = if_else(
+      REP_lag2 != 0,
+      (REP_lag1 - REP_lag2) / REP_lag2,
       NA_real_
     ),
     
@@ -289,7 +239,7 @@ rep_features %>%
     avg_beitrag,
     REP_lag1,
     REP_lag2,
-    REP_diff1,
+    REP_diff_lag1,
     anteil_rep
   ) %>%
   mutate(across(where(is.numeric), ~ round(.x, 3))) %>%
@@ -311,8 +261,8 @@ feature_cols <- c(
   "REP_lag3",
   "n_proj_lag1",
   "avg_lag1",
-  "REP_diff1",
-  "REP_pct_change1",
+  "REP_diff_lag1",
+  "REP_pct_change_lag1",
   "REP_rolling_mean_2y",
   "REP_rolling_mean_3y",
   "REP_trend_2y",
@@ -766,6 +716,191 @@ comparison_metrics <- bind_rows(
 comparison_metrics %>%
   mutate(across(where(is.numeric), ~ round(.x, 3))) %>%
   kable(caption = "Vergleich: Naive Baseline vs. XGBoost")
+```
+
+```{r}
+# ------------------------------------------------------------
+# Hilfsfunktion: XGBoost mit beliebigem Feature-Set trainieren
+# ------------------------------------------------------------
+
+train_evaluate_xgb_features <- function(
+    feature_set,
+    feature_set_name,
+    train_data,
+    test_data,
+    params,
+    nrounds
+) {
+  
+  X_train_tmp <- train_data %>%
+    select(all_of(feature_set)) %>%
+    as.matrix()
+  
+  y_train_tmp <- train_data$REP_mio
+  
+  X_test_tmp <- test_data %>%
+    select(all_of(feature_set)) %>%
+    as.matrix()
+  
+  y_test_tmp <- test_data$REP_mio
+  
+  dtrain_tmp <- xgb.DMatrix(
+    data = X_train_tmp,
+    label = y_train_tmp
+  )
+  
+  dtest_tmp <- xgb.DMatrix(
+    data = X_test_tmp,
+    label = y_test_tmp
+  )
+  
+  model_tmp <- xgb.train(
+    params = params,
+    data = dtrain_tmp,
+    nrounds = nrounds,
+    verbose = 0
+  )
+  
+  pred_tmp <- predict(model_tmp, dtest_tmp)
+  
+  metrics_tmp <- calc_metrics(
+    actual = y_test_tmp,
+    pred = pred_tmp,
+    model_name = feature_set_name
+  )
+  
+  list(
+    model = model_tmp,
+    predictions = pred_tmp,
+    metrics = metrics_tmp
+  )
+}
+```
+
+## **XGBoost mit weniger Features testen**
+
+```{r}
+# ------------------------------------------------------------
+# XGBoost mit reduziertem Feature-Set testen
+# ------------------------------------------------------------
+
+feature_cols_simple <- c(
+  "kat_num",
+  "REP_lag1",
+  "REP_lag2",
+  "REP_lag3",
+  "REP_rolling_mean_2y",
+  "REP_rolling_mean_3y",
+  "REP_trend_2y",
+  "REP_trend_3y"
+)
+
+xgb_simple_features <- train_evaluate_xgb_features(
+  feature_set = feature_cols_simple,
+  feature_set_name = "XGBoost weniger Features",
+  train_data = train_rep,
+  test_data = test_rep,
+  params = best_params,
+  nrounds = best_nrounds
+)
+
+feature_comparison_simple <- bind_rows(
+  xgb_metrics,
+  xgb_simple_features$metrics
+) %>%
+  arrange(`MAE [Mio.]`)
+
+feature_comparison_simple %>%
+  mutate(across(where(is.numeric), ~ round(.x, 3))) %>%
+  kable(caption = "Vergleich: normales XGBoost vs. XGBoost mit weniger Features")
+```
+
+## **Modell mit und ohne `JAHR` vergleichen**
+
+```{r}
+# ------------------------------------------------------------
+# XGBoost mit und ohne JAHR als Feature vergleichen
+# ------------------------------------------------------------
+
+feature_cols_with_year <- feature_cols
+
+feature_cols_without_year <- setdiff(feature_cols, "JAHR")
+
+xgb_with_year <- train_evaluate_xgb_features(
+  feature_set = feature_cols_with_year,
+  feature_set_name = "XGBoost mit JAHR",
+  train_data = train_rep,
+  test_data = test_rep,
+  params = best_params,
+  nrounds = best_nrounds
+)
+
+xgb_without_year <- train_evaluate_xgb_features(
+  feature_set = feature_cols_without_year,
+  feature_set_name = "XGBoost ohne JAHR",
+  train_data = train_rep,
+  test_data = test_rep,
+  params = best_params,
+  nrounds = best_nrounds
+)
+
+feature_comparison_year <- bind_rows(
+  xgb_with_year$metrics,
+  xgb_without_year$metrics
+) %>%
+  arrange(`MAE [Mio.]`)
+
+feature_comparison_year %>%
+  mutate(across(where(is.numeric), ~ round(.x, 3))) %>%
+  kable(caption = "Vergleich: XGBoost mit und ohne JAHR")
+```
+
+## **Alle Varianten zusammen vergleichen**
+
+```{r}
+# ------------------------------------------------------------
+# Gesamtvergleich aller Feature-Varianten
+# ------------------------------------------------------------
+
+feature_variant_comparison <- bind_rows(
+  baseline_metrics,
+  xgb_metrics,
+  xgb_simple_features$metrics,
+  xgb_with_year$metrics,
+  xgb_without_year$metrics
+) %>%
+  arrange(`MAE [Mio.]`)
+
+feature_variant_comparison %>%
+  mutate(across(where(is.numeric), ~ round(.x, 3))) %>%
+  kable(caption = "Gesamtvergleich: Baseline und XGBoost-Feature-Varianten")
+```
+
+## Plot für den Vergleich
+
+```{r}
+# ------------------------------------------------------------
+# Plot: MAE der Feature-Varianten vergleichen
+# ------------------------------------------------------------
+
+feature_variant_comparison %>%
+  mutate(Modell = fct_reorder(Modell, `MAE [Mio.]`)) %>%
+  ggplot(aes(x = Modell, y = `MAE [Mio.]`)) +
+  geom_col(width = 0.7) +
+  geom_text(
+    aes(label = round(`MAE [Mio.]`, 3)),
+    hjust = -0.15,
+    size = 3.5
+  ) +
+  coord_flip() +
+  scale_y_continuous(expand = expansion(mult = c(0, 0.15))) +
+  labs(
+    title = "Vergleich der Modellvarianten",
+    subtitle = "Kleinerer MAE bedeutet bessere Prognose auf dem Testjahr",
+    x = NULL,
+    y = "MAE [Mio. CHF]"
+  ) +
+  theme_minimal()
 ```
 
 ## Plot: prozentuale Abweichung pro Oberkategorie
