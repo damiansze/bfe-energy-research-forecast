@@ -1,75 +1,100 @@
 # EDA: Key Findings
 
-Vollständige Analyse in `EFstat-Analyse.qmd`. Hier die wichtigsten Erkenntnisse für den schnellen Einstieg.
+Die EDA verteilt sich auf fünf Notebooks: `EFstat-Analyse.qmd` (Hauptanalyse 2018-2024), `Aufbereitung_bis2017.qmd` (Vorgängerdaten), `Finanzbeitrag_Einbruchanalyse.qmd` (Analyse 2022), `Vertragslaufzeit-Analyse.qmd` (alternative Datenperspektive) und `OECD_IEA.qmd` (externe Daten).
 
----
+------------------------------------------------------------------------
 
 ## Datenstruktur
 
 Jedes `.rda`-File enthält Projekte mit vier Finanzkomponenten pro Zeile:
 
-| Typ | Bedeutung | Anteil am Total |
-|---|---|---|
-| REP | Gemeldeter Projektwert | ~70% |
-| OWN | Eigenleistung (Faktor α) | ~22% |
-| OHC | Overhead (Faktor β) | ~1% |
-| CRD | Koordinationskosten (Faktor γ) | ~3% |
+| Typ | Bedeutung                      | Anteil am Total (2018-2024) |
+|-----|--------------------------------|-----------------------------|
+| REP | Gemeldeter Projektwert         | 69-74%                      |
+| OWN | Eigenleistung (Faktor α)       | 23-29%                      |
+| OHC | Overhead (Faktor β)            | 0.6-0.8%                    |
+| CRD | Koordinationskosten (Faktor γ) | 2.0-2.4%                    |
 
 `TOTAL = REP + OWN + OHC + CRD`
 
 Wichtige weitere Spalten:
 
-| Spalte | Beschreibung |
-|---|---|
-| `JAHR` | Berichtsjahr |
-| `FINANZBEITRAG` | Betrag in CHF |
-| `TYPE` | Komponente: REP, OWN, OHC, CRD |
-| `KLASSE_CH` | Schweizer Klassifikation (28 Klassen) |
-| `KLASSE_IEA` | Internationale Klassifikation (116 Klassen) |
-| `PROJEKTTYP` | Programmtyp (z.B. SWEET, Aramis, ...) |
+| Spalte          | Beschreibung                                |
+|-----------------|---------------------------------------------|
+| `JAHR`          | Berichtsjahr                                |
+| `FINANZBEITRAG` | Betrag in CHF                               |
+| `TYPE`          | Komponente: REP, OWN, OHC, CRD              |
+| `KLASSE_CH`     | Schweizer Klassifikation (28 Klassen)       |
+| `KLASSE_IEA`    | Internationale Klassifikation (116 Klassen) |
 
-**Daten 2010–2017:** Das ältere Erfassungssystem hat nur den direkten Finanzbeitrag gespeichert (= REP). `build_efstat_bis2017.r` rekonstruiert die Komponenten soweit möglich: Für **2015–2017** (ACCDB) werden OHC, OWN und CRD vollständig aus den enthaltenen Faktortabellen berechnet. Für **2010–2014** (CSV) wird OWN teilweise via `owncontribution-factors.csv` berechnet; OHC und CRD sind mangels Faktordaten nicht verfügbar. `EIGENLEISTUNG_DEAKTIVIERT` ist für 2010–2014 aus der CSV-Spalte `Eigenmittel` ableitbar; `OVERHEAD_DEAKTIVIERT` ist `TRUE` für alle CSV-Zeilen (kein OHC berechenbar).
-
----
+------------------------------------------------------------------------
 
 ## Klassifikationssystem
 
 Die Projekte werden auf zwei Systemen klassifiziert:
 
-- **28 CH-Klassen** (`KLASSE_CH`): Schweizer Klassifikation, hierarchisch nummeriert (z.B. 1.1, 2.1.1)
-- **116 IEA-Klassen** (`KLASSE_IEA`): Internationale Entsprechung
+-   **28 CH-Klassen** (`KLASSE_CH`): Schweizer Klassifikation, hierarchisch nummeriert (z.B. 1.1, 2.1.1)
+-   **116 IEA-Klassen** (`KLASSE_IEA`): Internationale Entsprechung
 
-Diese werden für Modellierungszwecke im ersten Schritt auf **4 Oberkategorien** aggregiert (erste Ziffer von `KLASSE_CH`):
+Für die Analyse werden die CH-Klassen auf **4 Oberkategorien** aggregiert (erste Ziffer von `KLASSE_CH`):
 
-| Ziffer | Oberkategorie |
-|---|---|
-| 1 | Energieeffizienz |
-| 2 | Erneuerbare Energien |
-| 3 | Kernenergie |
-| 4 | Querschnittsthemen |
+| Ziffer | Oberkategorie        |
+|--------|----------------------|
+| 1      | Energieeffizienz     |
+| 2      | Erneuerbare Energien |
+| 3      | Kernenergie          |
+| 4      | Querschnittsthemen   |
 
----
+------------------------------------------------------------------------
 
-## Faktorenanalyse
+## REP-Zeitreihe (2018-2024)
 
-- **α (OWN/REP)** ist volatil: variiert stark je nach Oberkategorie und Forschungsinstitution
-- **β (OHC/REP)** ist stabil: hängt fast ausschliesslich von der Finanzquelle ab (SNF > 0, andere nahe 0)
-- **γ (CRD/REP)** ist stabil: ebenfalls finanzquellenabhängig
+REP liegt pro Jahr zwischen 261 und 313 Mio. CHF. 2021 und 2022 brechen die Werte ein, 2023 folgt eine Erholung, die sich 2024 fortsetzt.
 
-Für REP-Prognosen können β und γ als weitgehend konstant behandelt werden. α erfordert mehr Aufmerksamkeit.
+------------------------------------------------------------------------
 
----
-
-## Bekannte Anomalien
+## Anomalien 2021 und 2022
 
 **2021:** Starker Rückgang durch das Auslaufen der SCCER-Programme (Swiss Competence Centers for Energy Research). Betrifft alle Kategorien.
 
-**2022:** Weiterer Rückgang, jedoch aus anderem Grund: Die durchschnittlichen Finanzbeiträge pro Projekt sanken, ohne dass ein einzelner Auslöser identifizierbar ist (kummulierter Effekt über viele Projekte). Details in `Finanzbeitrag_Einbruchanalyse.qmd`.
+**2022:** Weiterer Rückgang aus einem anderen Grund. Die durchschnittlichen Finanzbeiträge pro Projekt sanken, ohne dass ein einzelner Auslöser identifizierbar ist. Es sind nicht deutlich weniger neue Projekte gestartet worden und es fällt kein einzelner grosser Programmtyp weg. Der Rückgang ist ein kumulierter Effekt über viele Projekte. Details in `Finanzbeitrag_Einbruchanalyse.qmd`.
 
-**2023:** Erholung sichtbar. 2024 setzt diese fort.
+**2023 und 2024:** Erholung sichtbar.
 
----
+------------------------------------------------------------------------
 
-## Relevanz für Modellierung
+## Faktorenanalyse α, β, γ
 
-Die Anomalien 2021/2022 ziehen OLS-Trendlinien systematisch nach unten. Wer auf Basis der vollen Zeitreihe 2018–2023 extrapoliert, unterschätzt tendenziell den Wert für 2024. Mehr dazu im `models/models.md`.
+Die drei Faktoren beschreiben das Verhältnis der Finanzkomponenten zu REP:
+
+| Faktor | Formel    | Bereich (2018-2024) | Stabilität |
+|--------|-----------|---------------------|------------|
+| α      | OWN / REP | 0.31-0.42           | volatil    |
+| β      | OHC / REP | 0.008-0.011         | stabil     |
+| γ      | CRD / REP | 0.029-0.033         | stabil     |
+
+α variiert stark je nach Oberkategorie und Forschungsinstitution. β hängt fast ausschliesslich von der Finanzquelle ab (SNF hat OHC \> 0, andere nahe 0). γ ist ebenfalls finanzquellenabhängig. Für REP-Prognosen können β und γ als weitgehend konstant behandelt werden. Detaillierte Analyse in `Alpha-Faktor-Analyse.qmd`.
+
+------------------------------------------------------------------------
+
+## Vorgängerdaten (2010-2017)
+
+Das ältere Erfassungssystem hat nur den direkten Finanzbeitrag gespeichert (= REP). `build_efstat_bis2017.r` rekonstruiert die Komponenten soweit möglich. Für 2015-2017 (ACCDB) sind OHC, OWN und CRD vollständig verfügbar. Für 2010-2014 (CSV) ist nur OWN teilweise berechenbar; OHC und CRD fehlen. Alle Aufbereitungsentscheidungen sind in `Aufbereitung_bis2017.qmd` dokumentiert.
+
+------------------------------------------------------------------------
+
+## Externe Daten
+
+In `OECD_IEA.qmd` wurden öffentliche Energieforschungsbudgets aus der OECD-Datenbank gesichtet und auf Korrelation mit den Schweizer Daten geprüft. Verglichene Länder: Schweden, Finnland, Frankreich, Österreich, Italien, Deutschland, Norwegen. Die Analyse ist noch nicht abgeschlossen und die externen Daten wurden noch nicht in Modelle integriert.
+
+------------------------------------------------------------------------
+
+## Alternativer Ansatz: Vertragslaufzeit
+
+**File:** `Vertragslaufzeit-Analyse.qmd` \| **Datenbasis:** 2018-2024 (RDA)
+
+Die Jahresdateien enthalten dieselben Verträge mehrfach, da laufende Projekte in jedem Berichtsjahr neu erfasst werden. Dadurch verzerren Snapshots die zeitliche Verteilung der gebundenen Mittel. Dieser Ansatz dedupliziert die Verträge und verteilt den Finanzbeitrag proportional auf die tatsächliche Vertragslaufzeit.
+
+Das Resultat zeigt pro Kalenderjahr und Oberkategorie, wie viel Geld effektiv an laufende Verträge gebunden war. Zusätzlich werden bereits gebundene Mittel für zukünftige Jahre sichtbar (abgeschlossene Verträge, die noch laufen), was für Prognosen direkt nutzbar ist.
+
+Die Aufbereitung ist abgeschlossen. Der nächste Schritt wäre, auf Basis dieser laufzeitkorrigierten Jahreswerte ein Prognosemodell aufzubauen.

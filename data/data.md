@@ -1,8 +1,3 @@
----
-title: "data"
-output: html_document
----
-
 # Daten
 
 ## Überblick
@@ -13,10 +8,11 @@ Alternativ die nicht Preprozessierten Daten in Shared -> Kundenkontakt -> EFstat
 
 ---
 
-## Ursprüngliche Daten (2018–2024)
+## Ursprüngliche Daten (2018-2024)
 
 Zu Projektbeginn wurden folgende Dateien vom BFE erhalten:
 
+```
 2018-EFstat-Daten.rda
 2019-EFstat-Daten.rda
 2020-EFstat-Daten.rda
@@ -24,20 +20,20 @@ Zu Projektbeginn wurden folgende Dateien vom BFE erhalten:
 2022-EFstat-Daten.rda
 2023-EFstat-Daten.rda
 2024-EFstat-Daten.rda
-
+```
 
 Jede Datei enthält einen `projects`-Dataframe mit 23 Spalten.
 
 ---
 
-## Historische Rohdaten (bis 2017)
+## Vorgänger-Rohdaten (bis 2017)
 
-Im Projektverlauf wurden zusätzliche Daten mit historischen Daten erhalten:
+Im Projektverlauf wurden zusätzliche Vorgängerdaten erhalten:
 
 | Datei | Zeitraum | Format |
 |---|---|---|
-| `BFE_bis_2009.mdb` | ~1990–2009 | Microsoft Access MDB |
-| `Netstyle-bfe-final-export_2010-2014.CSV` | 2010–2014 | CSV (Semikolon, Latin1) |
+| `BFE_bis_2009.mdb` | ~1990-2009 | Microsoft Access MDB |
+| `Netstyle-bfe-final-export_2010-2014.CSV` | 2010-2014 | CSV (Semikolon, Latin1) |
 | `Energieforschungsstatistik_2015_v2.2.1.accdb` | 2015 | Microsoft Access ACCDB |
 | `Energieforschungsstatistik_2016_v1.1.accdb` | 2016 | Microsoft Access ACCDB |
 | `Energieforschungsstatistik_2017_v1.1.accdb` | 2017 | Microsoft Access ACCDB |
@@ -48,10 +44,9 @@ Diese Quellen haben unterschiedliche Strukturen und Spaltennamen.
 
 Das Script `scripts/build_efstat_bis2017.r` liest alle fünf Quellen ein, normalisiert die Spalten auf das Format
 der bestehenden RDA-Dateien und speichert es als `bis2017-EFstat-Daten.rda`. Das Skript imputiert wo möglich KLASSE_CH
-und KLASSE_IEA, sodass diese einheitlich mit den Folgejahren verglichen werden können. Siehe auch `scripts/README.md`
-für Ausführungshinweise.
+und KLASSE_IEA, sodass diese einheitlich mit den Folgejahren verglichen werden können. Ausführungshinweise in `scripts/scripts.md`.
 
-In `eda/Aufbereitung_bis2017_Folgejahre.html` ist die Analyse der Kompatibilität dieser Daten ersichtlich.
+In `eda/Aufbereitung_bis2017.html` ist die Analyse der Kompatibilität dieser Daten ersichtlich.
 
 ---
 
