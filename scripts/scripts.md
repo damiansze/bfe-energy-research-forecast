@@ -1,8 +1,3 @@
----
-title: "Scripts"
-output: html_document
----
-
 # Scripts
 
 Alle Scripts werden vom Projekt-Root aus ausgeführt (RStudio-Standard).
@@ -14,7 +9,7 @@ Einmalig nach Erhalt der Rohdaten ausführen. Bereits bereinigte Files werden un
 
 ## build_efstat_bis2017.r
 
-Liest die historischen Rohdaten (MDB bis 2009, CSV 2010-2014, ACCDB 2015-2017) ein, bereinigt KLASSE_CH und KLASSE_IEA und schreibt `data/bis2017-EFstat-Daten.rda`. Die Entscheidungsgrundlage für jeden Aufbereitungsschritt ist in `eda/Aufbereitung_bis2017.html` dokumentiert.
+Liest die Vorgänger-Rohdaten (MDB bis 2009, CSV 2010-2014, ACCDB 2015-2017) ein, bereinigt KLASSE_CH und KLASSE_IEA und schreibt `data/bis2017-EFstat-Daten.rda`. Die Entscheidungsgrundlage für jeden Aufbereitungsschritt ist in `eda/Aufbereitung_bis2017.html` dokumentiert.
 
 **Voraussetzungen:**
 - Mac/Linux: `mdbtools` (`brew install mdbtools` / `apt install mdbtools`)
