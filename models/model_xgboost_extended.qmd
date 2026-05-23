@@ -1,4 +1,5 @@
 ---
+
 title: "XGBoost Erweitert: REP-Prognose mit historischen Daten (2010–2024)"
 subtitle: "Erweiterung von Experiment 2 · CSV 2010–2014 + RDA 2018–2024 · Test 2024"
 author: "Energieforschungsstatistik (pro4Da)"
@@ -20,6 +21,13 @@ format:
     fig-height: 6
     fig-dpi: 150
 ---
+
+::: {.callout-note title="Über diese Analyse"}
+**Inhalt:** Dieses Dokument erweitert das etablierte XGBoost-Modell um historische Daten aus den Jahren 2010 bis 2014. Es beschreibt die Integration der neuen Daten, angepasstes Feature Engineering und die Analyse von Lernkurven.
+
+**Ziel:** Ziel ist es zu evaluieren, ob ein grösserer historischer Datensatz die Prognosegüte des Modells für REP verbessert und wie sich die Vorhersagekraft mit mehr Datenpunkten verhält.
+:::
+
 
 ```{r}
 #| label: setup

@@ -1,4 +1,5 @@
 ---
+
 title: "Zeitreihenmodelle: REP & α-Faktor"
 lang: de
 format:
@@ -15,6 +16,13 @@ format:
     fig-height: 6
     fig-dpi: 150
 ---
+
+::: {.callout-note title="Über diese Analyse"}
+**Inhalt:** In dieser Analyse werden klassische univariate Zeitreihenmodelle auf die Variablen REP und den α-Faktor angewandt. Sie beinhaltet Tests auf Stationarität (ADF-Test) sowie Analysen von Autokorrelationen (ACF/PACF).
+
+**Ziel:** Ziel ist die Modellierung und Vorhersage der zeitlichen Dynamik von Forschungsbeiträgen und -faktoren unter isolierter Betrachtung von Trends und Autokorrelationsstrukturen.
+:::
+
 
 ```{r}
 #| label: setup

@@ -1,4 +1,5 @@
 ---
+
 title: "Historische Daten bis 2017: Aufbereitungsentscheidungen"
 lang: de
 format:
@@ -9,6 +10,13 @@ format:
     embed-resources: true
     code-fold: true
 ---
+
+::: {.callout-note title="Über diese Analyse"}
+**Inhalt:** Diese Datei dokumentiert die Datenaufbereitung für die historischen Energieforschungsdaten bis zum Jahr 2017. Sie zeigt die einzelnen Schritte und methodischen Entscheidungen bei der Vorbereitung der älteren Datensätze auf.
+
+**Ziel:** Ziel ist die Bereitstellung eines konsistenten, bereinigten historischen Datensatzes, der nahtlos mit neueren Datenjahren verknüpft und für die Modellierung genutzt werden kann.
+:::
+
 
 # Einleitung
 

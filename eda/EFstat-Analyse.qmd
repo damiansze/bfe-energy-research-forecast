@@ -1,4 +1,5 @@
 ---
+
 title: "Explorative Datenanalyse Energieforschungsstatistik"
 lang: de
 format:
@@ -8,6 +9,13 @@ format:
     toc-title: "Inhalt"
     embed-resources: true
 ---
+
+::: {.callout-note title="Über diese Analyse"}
+**Inhalt:** Diese Datei bietet eine umfassende explorative Analyse der Energieforschungsstatistik. Sie umfasst die Datenbereinigung, die Bildung von CH-Oberkategorien sowie Auswertungen zu Finanzbeiträgen (REP) und Faktoren (α, β, γ).
+
+**Ziel:** Ziel ist es, ein Grundverständnis der Datenstruktur zu erlangen, zeitliche Entwicklungen des Finanzbeitrags aufzuzeigen und erste Zusammenhänge in der Faktorenanalyse aufzudecken.
+:::
+
 
 # Einleitung
 

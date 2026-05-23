@@ -1,4 +1,5 @@
 ---
+
 title: "REP-Prognose: Systematischer Modellvergleich"
 subtitle: "Welche Methode schlägt die Naive Baseline? · Test 2024"
 author: "Energieforschungsstatistik (pro4Da)"
@@ -20,6 +21,13 @@ format:
     fig-height: 6
     fig-dpi: 150
 ---
+
+::: {.callout-note title="Über diese Analyse"}
+**Inhalt:** In dieser Analyse werden verschiedene Prognosemodelle zur Vorhersage der Variablen REP (Finanzbeitrag) einander gegenübergestellt. Verschiedene Fehlermetriken wie RMSE und MAE werden aggregiert und pro Kategorie verglichen.
+
+**Ziel:** Ziel ist die systematische Evaluation und Auswahl des besten Modells für die Prognose von REP, basierend auf einer datengetriebenen Fehlerauswertung.
+:::
+
 
 ```{r}
 #| label: setup

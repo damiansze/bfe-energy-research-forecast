@@ -1,4 +1,5 @@
 ---
+
 title: "OECD_IEA"
 lang: de
 format:
@@ -8,6 +9,13 @@ format:
     toc-title: "Inhalt"
     embed-resources: true
 ---
+
+::: {.callout-note title="Über diese Analyse"}
+**Inhalt:** In diesem Dokument wird ein Abgleich zwischen den verwendeten Energieforschungsdaten der Schweiz und den internationalen IEA/OECD-Klassifikationen durchgeführt. Dazu werden die entsprechenden Codes gemappt.
+
+**Ziel:** Das Ziel besteht darin, die Schweizer Datenstruktur in den internationalen Kontext einzuordnen und nicht zuordenbare oder abweichende Codes systematisch zu identifizieren.
+:::
+
 
 # Einleitung
 Hier werden die Daten von https://www.iea.org/data-and-statistics/data-product/energy-technology-rd-and-d-budget-database-2 genauer analysiert, die öffentliche Energieforschungsbudgets nach IEA-Technologieklassen enthalten, um herauszufinden ob diese für unseren Forecast hilfreich sind. Alle Werte sind in nationaler Währung (NC_N), Einheit: Millionen (UNIT_MULT = 6).

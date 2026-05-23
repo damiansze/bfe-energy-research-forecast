@@ -1,4 +1,5 @@
 ---
+
 title: "Baseline-Modell: Lineare Regression REP nach Oberkategorie"
 lang: de
 format:
@@ -8,6 +9,13 @@ format:
     toc-title: "Inhalt"
     embed-resources: true
 ---
+
+::: {.callout-note title="Über diese Analyse"}
+**Inhalt:** Die Datei enthält den Aufbau eines einfachen linearen Regressionsmodells zur Vorhersage von REP auf Oberkategorie-Ebene. Es werden Varianten mit und ohne Strukturbruch-Dummy ab 2022 trainiert und verglichen.
+
+**Ziel:** Das Modell dient als transparente Referenz (Baseline), um die Mindestgüte künftiger Prognosen festzulegen und den Einfluss des Jahres 2022 als möglichen Strukturbruch quantitativ zu testen.
+:::
+
 
 # Kontext & Designentscheide
 

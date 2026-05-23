@@ -1,9 +1,17 @@
 ---
+
 title: "Analyse zum Finanzbeitrags-Einbruch in 2022"
 format:
   html:
     embed-resources: true
 ---
+
+::: {.callout-note title="Über diese Analyse"}
+**Inhalt:** Diese Datei behandelt den Einbruch des Finanzbeitrags im Jahr 2022. Sie führt historische Daten der Jahre 2018 bis 2024 zusammen und untersucht Auffälligkeiten.
+
+**Ziel:** Das Ziel ist es, die Ursachen und strukturellen Veränderungen zu identifizieren, die zu dem beobachteten Rückgang der Finanzbeiträge im Jahr 2022 geführt haben.
+:::
+
 
 ```{r}
 library(tidyverse)

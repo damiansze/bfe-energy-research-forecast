@@ -1,4 +1,5 @@
 ---
+
 title: "α-Faktor: Explorative Analyse und Modellierung"
 format:
   html:
@@ -7,6 +8,13 @@ format:
     number-sections: true
     embed-resources: true
 ---
+
+::: {.callout-note title="Über diese Analyse"}
+**Inhalt:** Die Datei befasst sich mit der detaillierten Untersuchung des α-Faktors (Forschungsanteil). Sie enthält deskriptive Auswertungen über die Zeit sowie Stabilitätsprüfungen, gefolgt von verschiedenen Modellierungsansätzen (u.a. Mixed-Effects).
+
+**Ziel:** Ziel ist es, das Verhalten des α-Faktors im Zeitverlauf zu verstehen und geeignete methodische Ansätze zu evaluieren, um ihn für zukünftige Jahre stabil und verlässlich zu prognostizieren.
+:::
+
 
 ```{r}
 #| label: setup
