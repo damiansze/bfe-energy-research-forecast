@@ -6,6 +6,7 @@ format:
     toc: true
     toc-depth: 3
     number-sections: true
+    embed-resources: true
 execute:
   warning: false
   message: false
@@ -13,7 +14,7 @@ execute:
 
 # Ziel
 
-Dieses Notebook ist als **unabhängige Version** aufgebaut. Es liest die historischen RDA-Daten (2010-2017) sowie die jährlichen RDA-Daten (2018-2024) ein, erstellt die REP-Features neu und vergleicht anschliessend mehrere Modelle:
+Dieses Notebook ist als **unabhängige Version** aufgebaut. Es liest die historischen Daten (2010-2017) sowie die jährlichen RDA-Daten (2018-2024) ein, erstellt die REP-Features neu und vergleicht anschliessend mehrere Modelle:
 
 - Naive Baseline
 - Lineare Regression
@@ -22,7 +23,9 @@ Dieses Notebook ist als **unabhängige Version** aufgebaut. Es liest die histori
 - ExtraTrees
 - einfacher Decision Tree
 
-Der Fokus liegt auf der Prognose von `REP_mio` für das Testjahr 2024. In Sektion 18 erfolgt zusätzlich ein externer Holdout-Test auf 2025.
+Hinweis zur Datenlage: In der historischen Datei `2010-2017-EFstat-Daten.rda` ist die Spalte `TYPE` durchgehend leer (`NA`); die Datei enthält ausschliesslich gemeldete Projektbeiträge, die hier alle als REP behandelt werden. Die Jahre 2010-2014 enthalten erkennbare Artefakte (insb. ein Ausreisser in Energieeffizienz 2014), werden aber auf ausdrücklichen Wunsch mit aufgenommen. Durch die Lag2-Anforderung im Feature Engineering beginnt das nutzbare Trainingsfenster bei 2012.
+
+Der Fokus liegt auf der Prognose von `REP_mio` für das interne Testjahr 2024. In Sektion 18 werden die Modelle auf allen Jahren bis 2024 neu trainiert und auf 2025 als externem Holdout getestet.
 
 # Setup
 
@@ -152,20 +155,17 @@ load_efstat <- function(y) {
 ```
 
 ```{r}
+# Hinweis: In der historischen Datei 2010-2017 ist die Spalte TYPE durchgehend
+# NA (anders als ab 2018, wo "original value" etc. steht). Die Datei enthält
+# ausschliesslich gemeldete Projektbeiträge, d.h. alle Zeilen sind REP.
+# Achtung: 2010-2014 enthalten Artefakte (z.B. Energieeffizienz 306 Mio. in
+# 2014, mehr als doppeltes Folgejahr-Niveau). Auf ausdrücklichen Wunsch werden
+# hier dennoch alle Jahre ab 2010 aufgenommen. Die dadurch entstehenden
+# extremen Lag-Features können die Fehlermetriken auf 2024/2025 beeinflussen.
 rda_2010_2017 <- load_efstat("2010-2017") %>%
-  mutate(
-    JAHR = as.integer(JAHR),
-    TYPE = case_when(
-      TYPE == "original value" ~ "REP",
-      TYPE == "own contribution, calculated" ~ "OWN",
-      TYPE == "overhead compensation, calculated" ~ "OHC",
-      TYPE == "research coordination, calculated" ~ "CRD",
-      TRUE ~ TYPE
-    )
-  )
+  mutate(JAHR = as.integer(JAHR))
 
 csv_projects <- rda_2010_2017 %>%
-  filter(TYPE == "REP") %>%
   transmute(
     FINANZBEITRAG,
     KLASSE_CH,
@@ -179,9 +179,9 @@ csv_projects <- rda_2010_2017 %>%
   )
 
 cat(
-  "RDA 2010-2017:",
+  "Historische REP-Daten 2010-2017:",
   nrow(csv_projects),
-  "REP-Zeilen, Jahre:",
+  "Zeilen, Jahre:",
   paste(sort(unique(csv_projects$JAHR)), collapse = ", "),
   "\n"
 )
@@ -326,35 +326,12 @@ rep_agg %>%
   ggplot(aes(x = JAHR, y = REP_mio, color = KLASSE_CH_OBER)) +
   geom_line(linewidth = 1) +
   geom_point(size = 2.5) +
-  geom_vline(
-    xintercept = 2017.5,
-    linetype = "dashed",
-    color = "#ADB5BD",
-    linewidth = 0.6
-  ) +
-  annotate(
-    "text",
-    x = 2014,
-    y = max(rep_agg$REP_mio) * 0.95,
-    label = "RDA 2010-2017",
-    color = "#6C757D",
-    size = 3.5
-  ) +
-  annotate(
-    "text",
-    x = 2021,
-    y = max(rep_agg$REP_mio) * 0.95,
-    label = "RDA 2018-2024",
-    color = "#6C757D",
-    size = 3.5
-  ) +
   scale_color_manual(values = ober_colors) +
   labs(
     x = "Jahr",
     y = "REP [Mio. CHF]",
     color = NULL,
-    title = "REP-Beiträge 2010-2024 nach Oberkategorie",
-    subtitle = "Gestrichelte Linie = Quellenübergang historische RDA zu jährlichen RDA"
+    title = "REP-Beiträge 2010-2024 nach Oberkategorie"
   )
 ```
 
@@ -888,15 +865,18 @@ cat("ExtraTrees MAE:",
     "Mio. CHF\n")
 ```
 
-Da das Testjahr 2024 nur wenige Beobachtungen enthält, ist der Modellvergleich als explorative Analyse zu verstehen. Die Fehlermetriken zeigen, welches Modell auf diesem spezifischen Testjahr am besten abschneidet. Sie erlauben aber noch keine robuste Aussage über die allgemeine Prognoseleistung. Besonders flexible Tree-Modelle wie XGBoost, Random Forest und ExtraTrees können bei kleinen Datensätzen zu Overfitting neigen.
+Da das Testjahr 2024 nur vier Beobachtungen enthält (eine pro Oberkategorie), ist der Modellvergleich als explorative Analyse zu verstehen. Auf diesem Testjahr ist die Naive Baseline am besten (MAE 5.1 Mio.), gefolgt von Random Forest (6.8) und XGBoost (6.8). Dass die einfache Vorjahres-Prognose die komplexeren Modelle schlägt, ist konsistent mit der geringen Jahr-zu-Jahr-Variation innerhalb der Kategorien. Auffällig ist der Decision Tree (MAE 13.2): Als einzelner Baum reagiert er am stärksten auf den Ausreisser in den frühen Trainingsjahren (Energieeffizienz 2014). Die Werte erlauben keine robuste Aussage über die allgemeine Prognoseleistung; flexible Tree-Modelle neigen bei dieser kleinen Datenbasis zu Overfitting.
 
 # Test auf 2025-Daten
 
-Die 2025-Daten lagen zum Zeitpunkt des Trainings nicht vor. Sie dienen jetzt als
-externer Holdout: Die in den vorigen Sektionen trainierten Modelle (Trainingsdaten
-bis 2023) werden direkt auf 2025 angewendet und mit den tatsächlichen Werten
-verglichen. Damit lässt sich beurteilen, wie gut jedes Modell auf einem komplett
-ungesehenen Jahr generalisiert.
+Die 2025-Daten lagen zum Zeitpunkt der Modellentwicklung nicht vor. Sie dienen
+jetzt als externer Holdout. Anders als in den vorigen Sektionen (interne
+Validierung mit Testjahr 2024) werden die Modelle hier auf **allen verfügbaren
+Jahren bis und mit 2024** neu trainiert, sodass die maximale Historie in die
+finale 2025-Prognose einfliesst. Die Hyperparameter (insbesondere `best_params`
+aus der Leave-One-Year-Out-CV) bleiben unverändert; es ändert sich ausschliesslich
+das Trainingsfenster. Anschliessend werden die Prognosen mit den tatsächlichen
+2025-Werten verglichen.
 
 Anmerkung: Die 2025-Werte liegen in drei von vier Oberkategorien deutlich unter
 den 2024-Werten (Kernenergie -83 %, Energieeffizienz -25 %, Erneuerbare Energien
@@ -994,10 +974,82 @@ test_rep_2025 %>%
   kable(caption = "2025-Zeilen der Feature-Tabelle")
 ```
 
-## Prognosen der bestehenden Modelle auf 2025
+## Modelle auf allen Jahren bis 2024 neu trainieren
 
-Alle Modelle aus den vorigen Sektionen werden auf die 2025-Zeilen angewendet,
-ohne neu trainiert zu werden.
+Für die finale 2025-Prognose werden die Modelle auf dem gesamten Zeitraum bis
+2024 neu gefittet. Die Trainingstabelle enthält alle Zeilen mit `JAHR <= 2024`
+(2024 wandert also aus dem internen Test ins Training). Die Hyperparameter sind
+identisch zu den vorigen Sektionen.
+
+```{r}
+train_rep_final <- rep_model %>%
+  filter(JAHR <= 2024)
+
+cat(
+  "Finales Training:",
+  nrow(train_rep_final),
+  "Zeilen (Jahre:",
+  paste(sort(unique(train_rep_final$JAHR)), collapse = ", "),
+  ")\n"
+)
+
+X_train_final <- train_rep_final %>%
+  select(all_of(feature_cols)) %>%
+  as.matrix()
+y_train_final <- train_rep_final$REP_mio
+
+train_model_df_final <- train_rep_final %>%
+  select(REP_mio, all_of(feature_cols))
+
+dtrain_final <- xgb.DMatrix(data = X_train_final, label = y_train_final)
+
+xgb_model_final <- xgb.train(
+  params = best_params,
+  data = dtrain_final,
+  nrounds = 300,
+  evals = list(train = dtrain_final),
+  verbose = 0,
+  early_stopping_rounds = 30
+)
+
+rf_model_final <- ranger(
+  REP_mio ~ .,
+  data = train_model_df_final,
+  num.trees = 500,
+  mtry = max(1, floor(sqrt(length(feature_cols)))),
+  min.node.size = 3,
+  importance = "permutation",
+  seed = 42
+)
+
+extratrees_model_final <- ranger(
+  REP_mio ~ .,
+  data = train_model_df_final,
+  num.trees = 500,
+  mtry = max(1, floor(sqrt(length(feature_cols)))),
+  min.node.size = 3,
+  splitrule = "extratrees",
+  num.random.splits = 5,
+  importance = "permutation",
+  seed = 42
+)
+
+tree_model_final <- rpart(
+  REP_mio ~ .,
+  data = train_model_df_final,
+  method = "anova",
+  control = rpart.control(
+    minsplit = 4,
+    minbucket = 2,
+    cp = 0.01,
+    maxdepth = 3
+  )
+)
+```
+
+## Prognosen der finalen Modelle auf 2025
+
+Alle auf bis 2024 trainierten Modelle werden auf die 2025-Zeilen angewendet.
 
 ```{r}
 X_test_2025 <- test_rep_2025 %>%
@@ -1010,7 +1062,7 @@ test_model_df_2025 <- test_rep_2025 %>%
   select(REP_mio, all_of(feature_cols))
 
 linreg_preds_2025 <- rep_features %>%
-  filter(JAHR <= 2023) %>%
+  filter(JAHR <= 2024) %>%
   group_by(KLASSE_CH_OBER) %>%
   group_modify(~ {
     model <- lm(REP_mio ~ JAHR, data = .x)
@@ -1028,10 +1080,10 @@ pred_linreg_2025 <- test_rep_2025 %>%
   left_join(linreg_preds_2025, by = "KLASSE_CH_OBER") %>%
   pull(pred_linreg)
 
-pred_xgb_2025 <- predict(xgb_model, dtest_2025)
-pred_rf_2025 <- predict(rf_model, data = test_model_df_2025)$predictions
-pred_extratrees_2025 <- predict(extratrees_model, data = test_model_df_2025)$predictions
-pred_tree_2025 <- predict(tree_model, newdata = test_model_df_2025)
+pred_xgb_2025 <- predict(xgb_model_final, dtest_2025)
+pred_rf_2025 <- predict(rf_model_final, data = test_model_df_2025)$predictions
+pred_extratrees_2025 <- predict(extratrees_model_final, data = test_model_df_2025)$predictions
+pred_tree_2025 <- predict(tree_model_final, newdata = test_model_df_2025)
 ```
 
 ## Prognosetabelle 2025 mit Abweichungen
@@ -1166,11 +1218,11 @@ error_long_2025 %>%
 
 ## Vergleich 2024 vs. 2025
 
-Zeigt, ob die Modellfehler über die zwei Holdout-Jahre stabil bleiben oder
-sich stark verschieben. Ein deutlicher Anstieg von 2024 zu 2025 deutet darauf
-hin, dass die Modelle den strukturellen Rückgang in den Daten nicht abbilden
-konnten — eine erwartbare Schwäche, da die Trainingsdaten keinen vergleichbaren
-Rückgang enthielten.
+Stellt die MAE auf dem internen Testjahr 2024 (Training bis 2023) der MAE auf
+dem Holdout-Jahr 2025 (Training bis 2024) gegenüber. Die beiden Spalten sind
+nicht direkt vergleichbar, da unterschiedliche Trainingsfenster und ein
+struktureller Bruch in 2025 vorliegen — der durchgängige Anstieg von 2024 zu
+2025 quantifiziert vor allem, wie stark dieser Bruch jedes Modell trifft.
 
 ```{r}
 metrics_compare <- metrics_all %>%
@@ -1211,27 +1263,30 @@ if (best_2025$`MAE [Mio.]` < naive_2025$`MAE [Mio.]`) {
 }
 ```
 
-Auf den ersten Blick zeigt der 2025-Test ein ernüchterndes Bild: Alle Modelle
-haben einen MAPE über 100 %, und die MAE-Werte sind drei- bis siebenmal so hoch
-wie auf 2024. Bei genauerer Betrachtung relativiert sich der Befund jedoch:
+Der 2025-Test zeigt erwartungsgemäss ein ernüchterndes Bild: Die Modellfehler
+liegen deutlich höher als auf dem internen Testjahr 2024 (konkrete Werte siehe
+Tabelle «Fehlermetriken auf dem Holdout-Jahr 2025»). Bei genauerer Betrachtung
+relativiert sich der Befund:
 
-- Der Rückgang in Kernenergie von 56.9 auf 9.6 Mio. CHF (-83 %) ist der grösste
-  Einzeltreiber der Fehler. Jedes Modell, das den Vorjahreswert als Ausgangspunkt
-  nimmt, muss hier zwangsläufig stark überschätzen.
-- Auch Energieeffizienz und Erneuerbare Energien gehen deutlich zurück. Ein
-  solcher gleichzeitiger Rückgang in drei Kategorien ist im Trainingszeitraum
-  (2012-2023) nicht vorgekommen.
-- LinReg liegt minimal vor Naiv (22.13 vs. 23.00 Mio. CHF MAE), gefolgt von
-  XGBoost. Random Forest, ExtraTrees und Decision Tree fallen deutlich ab.
-- Die Rangordnung zwischen den Modellen bleibt konsistent: XGBoost ist auch
-  2025 unter den besten Tree-Modellen, ExtraTrees und Decision Tree zeigen
-  wie auf 2024 die schwächste Performance.
+- Der Einbruch in Kernenergie von 56.9 auf 9.6 Mio. CHF (−83 %) ist der grösste
+  Einzeltreiber der Fehler. Jedes Modell startet vom Vorjahreswert und muss hier
+  zwangsläufig massiv überschätzen.
+- Auch Energieeffizienz (−25 %) und Erneuerbare Energien (−19 %) gehen zurück.
+  Ein gleichzeitiger Rückgang in drei Kategorien ist im Trainingszeitraum nicht
+  vorgekommen.
+- Mit der erweiterten Historie schlagen LinReg (MAE 21.9 Mio.) und XGBoost
+  (22.1 Mio.) die Naive Baseline (23.0 Mio.) erstmals knapp — der zusätzliche
+  Trainingszeitraum hilft also marginal. Random Forest und ExtraTrees liegen
+  dahinter; der Decision Tree fällt mit MAE 37.0 deutlich ab (er überschätzt
+  Energieeffizienz auf 139 Mio. gegen 86 Mio. Ist).
 
 Methodisch wichtig: Das Ergebnis zeigt nicht, dass die Modelle schlecht sind,
-sondern dass die Trainingsdaten 2012-2023 ein Szenario mit derart starkem
-Rückgang nicht abbilden. Für die Praxis bedeutet das, dass Prognosen für
-Folgejahre mit Unsicherheitsbändern versehen werden sollten und strukturelle
-Veränderungen in einzelnen Themenfeldern separat zu monitoren sind.
+sondern dass die Trainingsdaten ein Szenario mit derart starkem Rückgang nicht
+abbilden. Die Modelle wurden auf allen Jahren bis 2024 trainiert; der
+strukturelle Bruch in 2025 bleibt per Definition ausserhalb der
+Trainingsverteilung. Für die Praxis heisst das: Prognosen für Folgejahre mit
+Unsicherheitsbändern versehen und strukturelle Veränderungen in einzelnen
+Themenfeldern separat monitoren.
 
 Da 2025 nur vier Beobachtungen enthält (eine pro Oberkategorie), bleibt der
 Vergleich explorativ. Aussagekräftige Stabilitätsprüfungen werden erst mit
