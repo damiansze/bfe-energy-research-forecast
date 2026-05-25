@@ -79,7 +79,7 @@ Die drei Faktoren beschreiben das Verhältnis der Finanzkomponenten zu REP:
 
 ## Vorgängerdaten (2010-2017)
 
-Das ältere Erfassungssystem hat nur den direkten Finanzbeitrag gespeichert (= REP). `build_efstat_bis2017.r` rekonstruiert die Komponenten soweit möglich. Für 2015-2017 (ACCDB) sind OHC, OWN und CRD vollständig verfügbar. Für 2010-2014 (CSV) ist nur OWN teilweise berechenbar; OHC und CRD fehlen. Alle Aufbereitungsentscheidungen sind in `Aufbereitung_bis2017.qmd` dokumentiert.
+Das ältere Erfassungssystem hat nur den direkten Finanzbeitrag gespeichert (= REP). `build_efstat_bis2017.r` rekonstruiert die Komponenten soweit möglich. Für 2015-2017 (ACCDB) sind OHC, OWN und CRD vollständig verfügbar. Für 2010-2014 (CSV) ist nur OWN teilweise berechenbar; OHC und CRD fehlen. Die Daten vor 2010 wurden zudem ausgeschlossen, da diese alte IEA Klassifikationen nutzen. Alle Aufbereitungsentscheidungen sind in `Aufbereitung_bis2017.qmd` dokumentiert. \
 
 ------------------------------------------------------------------------
 
