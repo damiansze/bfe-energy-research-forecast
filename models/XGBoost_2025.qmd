@@ -219,17 +219,7 @@ rep_features <- rep_features %>%
 rep_features <- rep_features %>%
   mutate(
     post_2021 = as.integer(JAHR >= 2022),
-    # One-Hot-Kodierung der Oberkategorie statt Integer-Kodierung.
-    # Begruendung: as.integer(factor(...)) erzeugt eine Schein-Ordnung 1<2<3<4,
-    # die zufaellig mit dem fallenden REP-Niveau korreliert. XGBoost nutzt diese
-    # Scheinbeziehung als Split-Kriterium aus (hoechster Gain), was zu
-    # systematischer Unterschaetzung bei der Trendumkehr 2023/24 fuehrt.
-    # One-Hot entfernt die kuenstliche Ordnung; feste Spaltennamen sichern
-    # identische Features in Train-, Test- und 2025-Matrix.
-    kat_EE   = as.integer(KLASSE_CH_OBER == "Energieeffizienz"),
-    kat_EREN = as.integer(KLASSE_CH_OBER == "Erneuerbare Energien"),
-    kat_KE   = as.integer(KLASSE_CH_OBER == "Kernenergie"),
-    kat_QU   = as.integer(KLASSE_CH_OBER == "Querschnittsthemen")
+    kat_num = as.integer(factor(KLASSE_CH_OBER))
   )
 
 cat("Feature-Tabelle:", nrow(rep_features), "Zeilen,", ncol(rep_features), "Spalten\n")
@@ -265,10 +255,7 @@ rep_features %>%
 
 feature_cols <- c(
   "JAHR",
-  "kat_EE",
-  "kat_EREN",
-  "kat_KE",
-  "kat_QU",
+  "kat_num",
   "REP_lag1",
   "REP_lag2",
   "REP_lag3",
@@ -798,10 +785,7 @@ train_evaluate_xgb_features <- function(
 # ------------------------------------------------------------
 
 feature_cols_simple <- c(
-  "kat_EE",
-  "kat_EREN",
-  "kat_KE",
-  "kat_QU",
+  "kat_num",
   "REP_lag1",
   "REP_lag2",
   "REP_lag3",
