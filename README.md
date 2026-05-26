@@ -2,19 +2,19 @@
 
 Projekt im Auftrag des **Bundesamts für Energie (BFE)**. Ziel ist es, die jährliche Energieforschungsstatistik der Schweiz zu analysieren und ein Modell zu entwickeln, das die Forschungskosten für das Folgejahr schätzen kann.
 
-Ansprechperson BFE: Michael Moser (michael.moser@bfe.admin.ch)
+Ansprechperson BFE: Michael Moser ([michael.moser\@bfe.admin.ch](mailto:michael.moser@bfe.admin.ch){.email})
 
 **Team FS26:** Alessandro Gregori, Damian Szedalik, Nabil Mikhael, Traver Dinten, Yanis Weber
 
----
+------------------------------------------------------------------------
 
 ## Projekt-Setup
 
-**Voraussetzungen:** R >= 4.5, RStudio empfohlen, Git installiert
+**Voraussetzungen:** R \>= 4.5, RStudio empfohlen, Git installiert
 
 **1. Repository klonen**
 
-```bash
+``` bash
 git clone <repository-url>
 cd pro4da_weiterentwicklung_der_energieforschungsstatistik
 ```
@@ -23,7 +23,7 @@ cd pro4da_weiterentwicklung_der_energieforschungsstatistik
 
 Das Projekt nutzt `renv` für reproduzierbare Paketversionen. Beim ersten Öffnen in RStudio einmalig ausführen:
 
-```r
+``` r
 install.packages("renv")
 renv::restore()
 ```
@@ -34,18 +34,18 @@ Die Rohdaten sind nicht im Repository enthalten. Sie werden vom BFE zur Verfügu
 
 Danach einmalig in dieser Reihenfolge ausführen (vom Projekt-Root, z.B. in RStudio):
 
-```r
+``` r
 source("scripts/prepare_data.r")       # Kontaktspalten entfernen (2018-2024)
 source("scripts/build_efstat_bis2017.r") # Vorgängerdaten 2010-2017 aufbereiten
 ```
 
 Details zu beiden Scripts in `scripts/scripts.md`.
 
----
+------------------------------------------------------------------------
 
 ## Projektstruktur
 
-```
+```         
 EIA_Analyse.qmd                      Sichtung IEA-Vergleichsdaten (internationale Länder)
 
 data/
@@ -71,14 +71,33 @@ models/
   models.md                          Zusammenfassung aller Modell-Erkenntnisse
 ```
 
----
+------------------------------------------------------------------------
+
+## Rückfragen an das Vorgängerteam (FS26)
+
+Der Report pro4Da_Abschlussbericht.docx/.pdf gibt einen Überblick über die gefundenen Sackgassen, Gedankengänge und Ergebnisse. Bei Fragen zum Projekt darf sich das Folgeteam trotzdem jederzeit an uns wenden. Die nachfolgende Tabelle zeigt, wer für welche Themen am besten ansprechbar ist.
+
+| Thema | Ansprechperson |
+|------------------------------------|------------------------------------|
+| EDA, Alpha-Faktor-Analyse, Zeitreihenmodelle | Alessandro Gregori |
+| EDA, Vertragslaufzeit-Analyse | Yanis Weber |
+| Datenaufbereitung, Skripte, LinReg, Anomalie-Analyse 2021/2022 | Damian Szedalik |
+| Baummodelle, XGBoost (REP + Alpha + Hyperparameter-Tuning), 2025-Prognose | Traver Dinten, Yanis Weber |
+| Externe Indikatoren, OECD/IEA-Abgleich | Nabil Mikhael |
+
+------------------------------------------------------------------------
 
 ## Projektstand
 
-Projektstand?
+Die REP-Prognose (gemeldete Projektwerte, \~70 % des Totals) konnte nicht zuverlässig verbessert werden. Die Naive-Prognose (Vorjahreswert) bleibt für REP der stabilste/stärkste Ansatz. Für die α-Faktoren liefert XGBoost hingegen eine erste Verbesserung.
 
 **Offene Richtungen für ein Folgeteam:**
-- Externe Features (z.B. Ölpreis) testen
-- Projektlevel-Modellierung statt aggregierter Oberkategorien
-- Bayesianische Ansätze zur Unsicherheitsquantifizierung
-- Vertragslaufzeit-Analyse als alternative Datenbasis weiterführen
+
+-   **Plausibilisierung 2025:** 2025-Prognose mit dem BFE abgleichen, sobald der tatsächliche Betrag vorliegt
+-   **Laufende Prognose (Ziel 2):** Auf Basis der Vertragslaufzeit-Analyse ein Modell entwickeln, das bereits gebundene Mittel und Frühindikatoren während des Jahres kombiniert
+-   **Projekt-Ebene statt Aggregat:** Auf Einzel-Projekt-/Institutebene arbeiten
+-   **Deep Learning + externe Daten:** Deep-Learning-Modelle (z.B. mit Zeitgewichtungskomponente) in Kombination mit externen Indikatoren (Ölpreis, BIP, F&E-Budgets) testen
+-   **Agentenbasierte Modellierung:** Institute als individuelle Agenten modellieren, um Portfolioeffekte und institutionelles Verhalten abzubilden
+-   **Externe Einflussfaktoren vertiefen:** Mehr Fokus auf die Frage legen, welche externen Faktoren die Institute direkt beeinflussen (z.B. politische Förderperioden, internationale Konjunktur)
+-   **Bayesianische Ansätze:** Für Unsicherheitsquantifizierung prüfen
+-   **Vertragslaufzeit:** Vertragslaufzeit als alternative Modellierungsbasis versuchen
