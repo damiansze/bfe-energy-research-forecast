@@ -1,6 +1,8 @@
 # Modell-Überblick
 
-**Ziel:** REP-Beiträge (\~70% des Totals) pro Oberkategorie für das Folgejahr schätzen. OWN, OHC und CRD sind ausgeklammert. Als Baseline gilt die Naiv-Prognose (Vorjahreswert = Prognose).
+**Ziel:** REP-Beiträge (\~70% des Totals) pro Oberkategorie für das Folgejahr schätzen. OWN, OHC und CRD sind vorerst ausgeklammert, später wird auch OWN geschätzt. Als Baseline gilt die Naiv-Prognose (Vorjahreswert = Prognose).
+
+Auch hier ist zu beachten, dass bis zu einem gewissen Zeitpunkt nur die Daten 2018-2024 zur Verfügung standen, entsprechend sind gewisse Modelle nur mit dem kürzeren Zeitraum und andere mit 2010-2024 modelliert.
 
 **4 Oberkategorien:** Energieeffizienz · Erneuerbare Energien · Kernenergie · Querschnittsthemen
 
@@ -89,7 +91,7 @@ Exploratorische Analyse der Alpha-Faktoren (α = OWN / REP). Verteilungsanalyse 
 | 3\. Exp. Weighted      | 0.2003     | 0.2475     |
 | 4\. Mixed-Effects      | 0.2237     | 0.3091     |
 
-**Fazit: Exploratorisch.** Naive (Vorjahr) ist der stärkste Ansatz, da α von Jahr zu Jahr wenig schwankt. α ist eine Lookup-Tabelle mit zell-spezifischen Werten, keine einfach additive Funktion. Extremwerte (α \< 0, α \> 5) verzerren komplexere Modelle. Empfehlung: Vorjahreswert pro Zelle als Standardprognose; für instabile Zellen XGBoost-Hybrid prüfenswert.
+**Fazit: Exploratorisch.** Naive (Vorjahr) ist der stärkste Ansatz, da α von Jahr zu Jahr wenig schwankt. α ist eine Lookup-Tabelle mit zell-spezifischen Werten, keine einfach additive Funktion. Extremwerte (α \< 0, α \> 5) verzerren komplexere Modelle.
 
 ------------------------------------------------------------------------
 
@@ -97,7 +99,11 @@ Exploratorische Analyse der Alpha-Faktoren (α = OWN / REP). Verteilungsanalyse 
 
 **Datei:** `model_xgboost.qmd` / `model_xgboost.html`
 
-**Datenbasis (Code):** - REP: EFstat-RDA 2018–2024; wegen Lag2-Requirement effektiv 2020–2023 nutzbar (16 Trainingszeilen), Testjahr 2024 - Alpha (α): `data/2024/Auswertung/owncontribution-factors.csv` (Zell-Ebene, \~7 000 Trainingsbeobachtungen, Testjahr 2024)
+**Datenbasis (Code):**
+
+-   REP: EFstat-RDA 2018–2024; wegen Lag2-Requirement effektiv 2020–2023 nutzbar (16 Trainingszeilen), Testjahr 2024
+
+-   Alpha (α): `data/2024/Auswertung/owncontribution-factors.csv` (Zell-Ebene, \~7 000 Trainingsbeobachtungen, Testjahr 2024)
 
 XGBoost mit Lag1/Lag2, Zusammensetzungsanteilen und einem Strukturbruch-Dummy (post_2021). Konservative Hyperparameter und Leave-One-Year-Out-CV. Separates Modell für Alpha auf Zell-Ebene mit 5-Fold-CV für Hyperparameter-Tuning.
 
@@ -111,14 +117,14 @@ XGBoost mit Lag1/Lag2, Zusammensetzungsanteilen und einem Strukturbruch-Dummy (p
 
 ### Alpha-Prognose (Zell-Ebene)
 
-| Modell             | MAE        | RMSE       | R²         |
-|--------------------|------------|------------|------------|
-| **Naiv (Vorjahr)** | 0.1626     | 0.2105     | 0.9346     |
-| EWM (λ=0.7)        | 0.2003     | 0.2495     | 0.9081     |
-| Zell-Mittelwert    | 0.2732     | 0.3327     | 0.8365     |
-| **XGBoost**        | **0.0790** | **0.1173** | **0.9797** |
+| Modell          | MAE        | RMSE       | R²         |
+|-----------------|------------|------------|------------|
+| Naiv (Vorjahr)  | 0.1626     | 0.2105     | 0.9346     |
+| EWM (λ=0.7)     | 0.2003     | 0.2495     | 0.9081     |
+| Zell-Mittelwert | 0.2732     | 0.3327     | 0.8365     |
+| **XGBoost**     | **0.0790** | **0.1173** | **0.9797** |
 
-**Fazit: Teilerfolg.** XGBoost schlägt die Naiv-Baseline für Alpha klar (MAE halbiert, R² 0.98). Für REP scheitert XGBoost deutlich (MAE 10.084 vs. 5.103) — nach Entfernung aller Leakage-Features zeigt sich, dass frühere REP-Resultate auf Data Leakage zurückzuführen waren. Empfehlung: Naiv als Basisansatz für REP; XGBoost für Alpha auf Zell-Ebene weiterhin prüfenswert.
+**Fazit: Teilerfolg.** XGBoost schlägt die Naiv-Baseline für Alpha (MAE halbiert, R² 0.98). Für REP scheitert XGBoost deutlich (MAE 10.084 vs. 5.103).
 
 ------------------------------------------------------------------------
 
@@ -128,7 +134,7 @@ XGBoost mit Lag1/Lag2, Zusammensetzungsanteilen und einem Strukturbruch-Dummy (p
 
 **Datenbasis (Code):** EFstat-RDA 2010–2024 (REP), Testjahr 2024
 
-Erweiterung von Abschnitt 5. Durch Einbezug der vollständigen historischen RDA-Daten (2010–2024) vergrössert sich die nutzbare Datenmenge von 16 auf \~48 Trainingszeilen. Gleiche Lag- und Kompositions-Features wie oben.
+Erweiterung von Abschnitt 5. Durch Einbezug der vollständigen historischen RDA-Daten (2010–2024) vergrössert sich die nutzbare Datenmenge von 16 auf 48 Trainingszeilen. Gleiche Lag- und Kompositions-Features wie oben.
 
 | Modell              | MAE 2024 [Mio.] | RMSE 2024 [Mio.] | MAPE 2024 [%] |
 |---------------------|-----------------|------------------|---------------|
@@ -136,7 +142,7 @@ Erweiterung von Abschnitt 5. Durch Einbezug der vollständigen historischen RDA-
 | XGBoost (2010–2023) | 7.203           | 9.611            | 9.636         |
 | LinReg              | 8.860           | 11.251           | 14.121        |
 
-**Fazit: Gescheitert.** XGBoost (MAE 7.203) schlägt die Naiv-Baseline (5.103) klar nicht. Die Ausweitung auf die vollständige EFstat-RDA 2010–2024 bringt keinen Vorteil — nach Leakage-Bereinigung zeigt sich, dass auch mit mehr Daten kein echter Mehrwert gegenüber Naiv entsteht.
+**Fazit: Gescheitert.** XGBoost (MAE 7.203) schlägt die Naiv-Baseline (5.103) nicht. Die Ausweitung auf die vollständige EFstat-RDA 2010–2024 bringt keinen Vorteil.
 
 ------------------------------------------------------------------------
 
@@ -157,7 +163,7 @@ Unabhängiger Vergleich von XGBoost, Random Forest, ExtraTrees, Decision Tree un
 | XGBoost       | 9.917           | 15.464           | 13.821        |
 | Decision Tree | 13.096          | 14.781           | 19.303        |
 
-**Fazit: Gescheitert.** Nach Leakage-Bereinigung schlägt kein Modell die Naiv-Baseline. XGBoost ist hier sogar das zweitschlechteste Modell (MAE 9.917). Die früheren positiven Resultate waren auf Data Leakage zurückzuführen.
+**Fazit: Gescheitert.** Kein Modell schlägt die Naiv-Baseline. XGBoost ist hier sogar das zweitschlechteste Modell (MAE 9.917).
 
 ------------------------------------------------------------------------
 
@@ -178,12 +184,12 @@ Unabhängiger Vergleich von XGBoost, Random Forest, ExtraTrees, Decision Tree un
 | 5    | Ensemble_simple   | 6.42       | 8.84        | 8.9      |
 | 6    | EWM               | 6.72       | 8.14        | 11.1     |
 | 7    | Mean3             | 6.82       | 7.01        | 10.4     |
-| 8    | XGBoost           | 6.98       | 9.62        | 10.1     |
-| 9    | Ridge             | 7.16       | 10.61       | 11.4     |
-| 10   | Ensemble_weighted | 7.44       | 10.62       | 9.2      |
-| 11   | Holt_damped       | 8.47       | 12.81       | 11.1     |
-| 12   | Mean5             | 9.16       | 10.39       | 15.1     |
-| 13   | QuadReg           | 9.41       | 13.14       | 11.7     |
+| 8    | Ensemble_weighted | 7.44       | 10.62       | 9.2      |
+| 9    | XGBoost           | 7.68       | 9.64        | 10.4     |
+| 10   | Holt_damped       | 8.47       | 12.81       | 11.1     |
+| 11   | Mean5             | 9.16       | 10.39       | 15.1     |
+| 12   | QuadReg           | 9.41       | 13.14       | 11.7     |
+| 13   | Ridge             | 11.11      | 13.67       | 14.9     |
 | 14   | ETS               | 13.44      | 18.43       | 14.7     |
 | 15   | ARIMA             | 13.46      | 18.45       | 14.7     |
 
@@ -221,7 +227,7 @@ Gleiche Baummodelle wie Abschnitt 7 (XGBoost, Random Forest, ExtraTrees, Decisio
 | Random Forest | 23.707          | 28.353           | 139.485       |
 | ExtraTrees    | 24.736          | 29.684           | 140.501       |
 
-**Fazit:** 2024: Naiv gewinnt knapp, ExtraTrees/XGBoost/RF liegen aber nahe dran (MAE-Unterschied < 1 Mio.). 2025: LinReg überraschend bestes Modell (MAE 14.317 vs. Naiv 22.996), alle anderen versagen wegen des Kernenergie-Einbruchs. MAPE > 100% bei Baummodellen fast ausschliesslich durch diesen Ausreisser getrieben.
+**Fazit:** 2024: Naiv gewinnt knapp, ExtraTrees/XGBoost/RF liegen aber nahe dran (MAE-Unterschied \< 1 Mio.). 2025: LinReg überraschend bestes Modell (MAE 14.317 vs. Naiv 22.996), alle anderen versagen wegen des Kernenergie-Einbruchs. MAPE \> 100% bei Baummodellen fast ausschliesslich durch diesen Ausreisser getrieben.
 
 ------------------------------------------------------------------------
 
@@ -236,7 +242,7 @@ Weiterentwicklung der XGBoost-Experimente mit strikter Expanding-Window-CV: Hype
 ### Testjahr 2024
 
 | Modell                   | MAE 2024 [Mio.] | RMSE 2024 [Mio.] | MAPE 2024 [%] |
-|-----------------------|-----------------|-----------------|-----------------|
+|---------------------|-----------------|-----------------|-----------------|
 | **Naiv (Baseline)**      | **5.10**        | **7.04**         | **6.2**       |
 | XGBoost weniger Features | 8.22            | 9.43             | 13.5          |
 | XGBoost ohne JAHR        | 9.28            | 9.68             | 14.0          |
@@ -245,14 +251,14 @@ Weiterentwicklung der XGBoost-Experimente mit strikter Expanding-Window-CV: Hype
 ### Testjahr 2025
 
 | Modell                   | MAE 2025 [Mio.] | RMSE 2025 [Mio.] | MAPE 2025 [%] |
-|-----------------------|-----------------|-----------------|-----------------|
+|---------------------|-----------------|-----------------|-----------------|
 | XGBoost weniger Features | 21.35           | 25.39            | 132.3         |
 | XGBoost ohne JAHR        | 21.58           | 25.51            | 132.2         |
 | XGBoost full             | 22.15           | 25.95            | 133.5         |
 | 3-Jahres-Mittel          | 22.44           | 27.03            | 133.3         |
 | **Naiv (Baseline)**      | **23.00**       | **28.80**        | **137.9**     |
 
-**Fazit:** 2024: Gescheitert – strikte Methodik (kein Datenleck zwischen Tuning und Test) führt zu deutlich schlechteren Ergebnissen als in früheren Experimenten. 2025: XGBoost leicht besser als Naiv, aber alle Modelle versagen wegen des Kernenergie-Einbruchs (56.9 → 9.6 Mio. CHF, –83%); die hohen MAPE-Werte sind fast ausschliesslich auf diese Kategorie zurückzuführen.
+**Fazit:** 2024: Gescheitert. 2025: XGBoost leicht besser als Naiv, aber alle Modelle versagen wegen des Kernenergie-Einbruchs (56.9 → 9.6 Mio. CHF, –83%); die hohen MAPE-Werte sind fast ausschliesslich auf diese Kategorie zurückzuführen.
 
 ------------------------------------------------------------------------
 
@@ -265,25 +271,33 @@ Weiterentwicklung der XGBoost-Experimente mit strikter Expanding-Window-CV: Hype
 -   REP (Teil A): EFstat-RDA 2010–2024, Testjahr 2024, Prognose 2025.
 -   Alpha (Teil B): `data/2024/Auswertung/owncontribution-factors.csv` (Zell-Ebene; Train 5 975, Test 595 Beobachtungen, Testjahr 2024)
 
-Dreiteiliges Notebook: - **Teil A (REP):** XGBoost mit Expanding-Window-LOOCV und Grid-Search (\~1 500 Parameterkombinationen). Feature-Varianten: full, weniger Features, ohne JAHR. Testjahr 2024; Prognose 2025 mit synthetischen Features. - **Teil B (Alpha):** Separates XGBoost-Modell auf Zell-Ebene mit festen Hyperparametern; Testjahr = letztes verfügbares Jahr (2024). - **Teil C (Gesamtbudget):** Kombination REP × (1 + α) = Total (REP + OWN) für 2024 und 2025.
+Dreiteiliges Notebook:
+
+-   **Teil A (REP):** XGBoost mit Expanding-Window-LOOCV und Grid-Search (\~1 500 Parameterkombinationen). Feature-Varianten: full, weniger Features, ohne JAHR. Testjahr 2024; Prognose 2025 mit synthetischen Features.
+
+-   **Teil B (Alpha):** Separates XGBoost-Modell auf Zell-Ebene mit festen Hyperparametern; Testjahr = letztes verfügbares Jahr (2024).
+
+-   **Teil C (Gesamtbudget):** Kombination REP × (1 + α) = Total (REP + OWN) für 2024 und 2025.
 
 ### REP-Prognose – Testjahr 2024
 
 | Modell                   | MAE 2024 [Mio.] | RMSE 2024 [Mio.] | MAPE 2024 [%] |
-|-----------------------|-----------------|-----------------|-----------------|
-| **Naiv (Baseline)**      | **5.103**       | —                | —             |
-| XGBoost tuned            | 5.944           | 7.028            | 8.1           |
+|---------------------|-----------------|-----------------|-----------------|
+| **XGBoost ohne JAHR**    | **4.729**       | **5.825**        | **6.6**       |
+| Naiv (Baseline)          | 5.103           | 7.037            | 6.2           |
+| XGBoost tuned            | 5.540           | 6.795            | 7.6           |
+| XGBoost mit JAHR         | 5.944           | 7.028            | 8.1           |
 | XGBoost weniger Features | 6.788           | 7.711            | 9.2           |
 
 ### Alpha-Prognose – Testjahr 2024 (Zell-Ebene)
 
-| Modell         | MAE        | RMSE       | R²        |
-|----------------|------------|------------|-----------|
-| Naiv (Vorjahr) | 0.1626     | 0.2105     | 0.935     |
-| **XGBoost**    | **0.0554** | **0.0773** | **0.991** |
+| Modell         | MAE        | RMSE       | R²         |
+|----------------|------------|------------|------------|
+| **XGBoost**    | **0.1449** | **0.1892** | **0.9472** |
+| Naiv (Vorjahr) | 0.1626     | 0.2105     | 0.9346     |
 
 ### REP-Prognose 2025
 
-Reine Vorhersage – keine Ist-Werte verfügbar, noch nicht verifizierbar.
+Reine Vorhersage – Ist-Werte für 2025 sind teilweise vorhanden.
 
-**Fazit:** REP Testjahr 2024: Gescheitert – Naiv bleibt besser. Alpha Testjahr 2024: XGBoost klar besser als Naiv (MAE halbiert, R² 0.99). Die 2025-Prognose liefert eine Budgetschätzung (REP + OWN pro Oberkategorie), kann aber noch nicht verifiziert werden.
+**Fazit:** REP Testjahr 2024: XGBoost ohne JAHR schlägt als einzige Variante die Naiv-Baseline (MAE 4.729 vs. 5.103). Alpha Testjahr 2024: XGBoost leicht besser als Naiv (MAE 0.1449 vs. 0.1626, R² 0.947 vs. 0.935). Die 2025-Prognose kombiniert REP × α für eine Gesamtbudgetschätzung pro Oberkategorie.
