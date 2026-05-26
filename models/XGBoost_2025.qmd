@@ -1215,7 +1215,7 @@ xgb_total_2025 %>%
   kable(caption = "Gesamtprognose REP für 2025")
 ```
 
----
+------------------------------------------------------------------------
 
 # Teil B: α-Faktor-Prognose mit XGBoost
 
@@ -1450,7 +1450,7 @@ test_alpha %>%
   theme_minimal()
 ```
 
----
+------------------------------------------------------------------------
 
 # Teil C: Gesamtbudget (REP + OWN)
 
@@ -1493,8 +1493,10 @@ alpha_pred_2024 %>%
 total_2024 <- xgb_predictions %>%
   left_join(alpha_pred_2024, by = c("KLASSE_CH_OBER")) %>%
   mutate(
-    actual_total = actual * (1 + alpha_ist),
-    pred_total   = pred_xgb * (1 + alpha_pred),
+    actual_own   = actual * alpha_ist / 100,
+    pred_own     = pred_xgb * alpha_pred / 100,
+    actual_total = actual + actual_own,
+    pred_total   = pred_xgb + pred_own,
     error_total  = pred_total - actual_total,
     pct_error_total = error_total / actual_total * 100
   )
@@ -1504,8 +1506,10 @@ total_2024 %>%
     KLASSE_CH_OBER,
     `Ist REP` = actual,
     `Pred REP` = pred_xgb,
-    `α Ist` = alpha_ist,
-    `α Pred` = alpha_pred,
+    `α Ist [%]` = alpha_ist,
+    `α Pred [%]` = alpha_pred,
+    `OWN Ist` = actual_own,
+    `OWN Pred` = pred_own,
     `Ist Total` = actual_total,
     `Pred Total` = pred_total,
     `Fehler Total` = error_total,
@@ -1669,7 +1673,8 @@ alpha_pred_2025 %>%
 total_2025 <- xgb_predictions_2025 %>%
   left_join(alpha_pred_2025, by = c("KLASSE_CH_OBER")) %>%
   mutate(
-    pred_total = pred_xgb * (1 + alpha_pred)
+    own_betrag = pred_xgb * alpha_pred / 100,
+    pred_total = pred_xgb + own_betrag
   )
 
 total_2025 %>%
