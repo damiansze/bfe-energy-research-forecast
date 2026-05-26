@@ -1,5 +1,4 @@
 ---
-
 title: "Baseline-Modell: Lineare Regression REP nach Oberkategorie"
 lang: de
 format:

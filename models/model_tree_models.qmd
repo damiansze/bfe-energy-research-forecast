@@ -6,6 +6,7 @@ format:
     toc: true
     toc-depth: 3
     number-sections: true
+    embed-resources: true
 execute:
   warning: false
   message: false
@@ -13,7 +14,7 @@ execute:
 
 # Ziel
 
-Dieses Notebook ist als **unabhängige Version** aufgebaut. Es liest die historischen CSV-Daten sowie die RDA-Daten ein, erstellt die REP-Features neu und vergleicht anschliessend mehrere Modelle:
+Dieses Notebook ist als **unabhängige Version** aufgebaut. Es liest die EFstat-RDA-Daten (2010–2024) ein, erstellt die REP-Features neu und vergleicht anschliessend mehrere Modelle:
 
 - Naive Baseline
 - Lineare Regression
@@ -116,57 +117,6 @@ theme_set(theme_efstat())
 
 # Daten einlesen
 
-## CSV-Daten 2010-2014
-
-Passe den Pfad bei Bedarf an deine lokale Projektstruktur an.
-
-```{r}
-# Mehrere mögliche Pfade, damit das Notebook auch unabhängig läuft.
-# Der absolute Pfad passt zu deinem lokalen Projektordner auf dem Mac.
-csv_candidates <- c(
-  "../data/Netstyle-bfe-final-export_2010-2014.CSV"
-)
-
-csv_path <- csv_candidates[file.exists(csv_candidates)][1]
-
-if (is.na(csv_path)) {
-  stop("CSV-Datei wurde nicht gefunden. Bitte csv_candidates prüfen.")
-}
-
-cat("Verwendeter CSV-Pfad:", csv_path, "\n")
-
-csv_raw <- read.csv2(
-  csv_path,
-  fileEncoding = "latin1",
-  stringsAsFactors = FALSE,
-  na.strings = c("", "n/a", "NA")
-)
-csv_projects <- csv_raw %>%
-  transmute(
-    FINANZBEITRAG = as.numeric(gsub(",", ".", Betrag)),
-    KLASSE_CH = Klassifizierung.I..CH,
-    JAHR = as.integer(Jahr),
-    FINANZQUELLE = Finanzquelle,
-    TYPE = "REP"
-  ) %>%
-  filter(
-    !is.na(FINANZBEITRAG),
-    FINANZBEITRAG != 0
-  )
-
-cat(
-  "CSV 2010-2014:",
-  nrow(csv_projects),
-  "REP-Zeilen, Jahre:",
-  paste(sort(unique(csv_projects$JAHR)), collapse = ", "),
-  "\n"
-)
-```
-
-## RDA-Daten 2018-2024
-
-Passe die Pfade bei Bedarf an deine lokale Projektstruktur an.
-
 ```{r}
 kontakt_cols <- c(
   "KONTAKT_ABTEILUNG", "KONTAKT_NAME", "KONTAKT_VORNAME",
@@ -174,41 +124,41 @@ kontakt_cols <- c(
   "KONTAKT_LAND", "KONTAKT_EMAIL"
 )
 
-load_efstat <- function(y) {
-  path <- if (y == 2024) {
-    paste0("../data/2024/Auswertung/", y, "-EFstat-Daten.rda")
-  } else {
-    paste0("../data/2018-2023/", y, "-EFstat-Daten.rda")
-  }
+data_dir <- "../data"
 
-  if (!file.exists(path)) {
-    path <- paste0("../data/", y, "-EFstat-Daten.rda")
-  }
+rda_files <- list.files(
+  path = data_dir,
+  pattern = "EFstat-Daten\\.rda$",
+  full.names = TRUE,
+  recursive = TRUE
+)
 
-  stopifnot(file.exists(path))
-
-  env <- new.env()
-  load(path, envir = env)
-
-  df <- get(ls(env)[1], envir = env)
-
-  df[, !names(df) %in% kontakt_cols]
+if (length(rda_files) == 0) {
+  stop("Keine EFstat-RDA-Dateien im data-Ordner gefunden.")
 }
 
-rda_all <- map(2018:2024, load_efstat) %>%
-  bind_rows() %>%
+load_efstat_file <- function(path) {
+  env <- new.env()
+  load(path, envir = env)
+  df <- get(ls(env)[1], envir = env)
+  df %>% select(-any_of(kontakt_cols))
+}
+
+rda_all <- map_dfr(rda_files, load_efstat_file) %>%
   mutate(
     JAHR = as.integer(JAHR),
     TYPE = case_when(
-      TYPE == "original value" ~ "REP",
-      TYPE == "own contribution, calculated" ~ "OWN",
+      TYPE == "original value"                    ~ "REP",
+      TYPE == "own contribution, calculated"      ~ "OWN",
       TYPE == "overhead compensation, calculated" ~ "OHC",
       TYPE == "research coordination, calculated" ~ "CRD",
       TRUE ~ TYPE
     )
   )
 
-cat("RDA 2018-2024:", nrow(rda_all), "Zeilen\n")
+cat("RDA-Dateien geladen:", length(rda_files), "\n")
+cat("Gesamt:", nrow(rda_all), "Zeilen\n")
+cat("Jahre:", paste(sort(unique(rda_all$JAHR)), collapse = ", "), "\n")
 ```
 
 # Daten zusammenführen und Oberkategorien bilden
@@ -235,18 +185,11 @@ rda_rep <- rda_all %>%
     quelle = "RDA"
   )
 
-csv_rep <- csv_projects %>%
-  select(FINANZBEITRAG, KLASSE_CH, JAHR) %>%
-  mutate(
-    TYPE = "REP",
-    quelle = "CSV"
-  )
-
-combined <- bind_rows(csv_rep, rda_rep) %>%
+combined <- rda_rep %>%
   add_ober() %>%
   filter(!is.na(KLASSE_CH_OBER))
 
-cat("Kombinierter REP-Datensatz:", nrow(combined), "Zeilen\n")
+cat("REP-Datensatz:", nrow(combined), "Zeilen\n")
 cat("Jahre:", paste(sort(unique(combined$JAHR)), collapse = ", "), "\n")
 cat("Oberkategorien:", paste(sort(unique(combined$KLASSE_CH_OBER)), collapse = ", "), "\n")
 ```
@@ -287,8 +230,8 @@ rep_features <- rep_features %>%
     n_proj_lag1 = lag(n_projekte, 1),
     avg_lag1 = lag(avg_beitrag, 1),
     REP_lag3 = lag(REP_mio, 3),
-    REP_diff1 = REP_mio - REP_lag1,
-    REP_pct_change1 = if_else(REP_lag1 != 0, (REP_mio - REP_lag1) / REP_lag1, NA_real_),
+    REP_diff_lag1 = REP_lag1 - REP_lag2,
+    REP_pct_change_lag1 = if_else(REP_lag2 != 0, (REP_lag1 - REP_lag2) / REP_lag2, NA_real_),
     REP_rolling_mean_2y = (REP_lag1 + REP_lag2) / 2,
     REP_rolling_mean_3y = (REP_lag1 + REP_lag2 + REP_lag3) / 3,
     REP_trend_2y = REP_lag1 - REP_lag2,
@@ -315,7 +258,7 @@ rep_features %>%
     n_projekte,
     avg_beitrag,
     REP_lag1,
-    REP_diff1,
+    REP_diff_lag1,
     anteil_rep
   ) %>%
   mutate(across(where(is.numeric), ~ round(.x, 3))) %>%
@@ -329,35 +272,12 @@ rep_agg %>%
   ggplot(aes(x = JAHR, y = REP_mio, color = KLASSE_CH_OBER)) +
   geom_line(linewidth = 1) +
   geom_point(size = 2.5) +
-  geom_vline(
-    xintercept = 2017.5,
-    linetype = "dashed",
-    color = "#ADB5BD",
-    linewidth = 0.6
-  ) +
-  annotate(
-    "text",
-    x = 2015,
-    y = max(rep_agg$REP_mio) * 0.95,
-    label = "CSV-Daten",
-    color = "#6C757D",
-    size = 3.5
-  ) +
-  annotate(
-    "text",
-    x = 2021,
-    y = max(rep_agg$REP_mio) * 0.95,
-    label = "RDA-Daten",
-    color = "#6C757D",
-    size = 3.5
-  ) +
   scale_color_manual(values = ober_colors) +
   labs(
     x = "Jahr",
     y = "REP [Mio. CHF]",
     color = NULL,
-    title = "REP-Beiträge 2010-2024 nach Oberkategorie",
-    subtitle = "Gestrichelte Linie = Quellenübergang CSV zu RDA"
+    title = "REP-Beiträge 2010–2024 nach Oberkategorie"
   )
 ```
 
@@ -371,13 +291,10 @@ feature_cols <- c(
   "REP_lag2",
   "n_proj_lag1",
   "avg_lag1",
-  "REP_diff1",
-  "REP_pct_change1",
+  "REP_diff_lag1",
+  "REP_pct_change_lag1",
   "REP_rolling_mean_2y",
-  "anteil_rep",
-  "post_2021",
-  "n_projekte",
-  "REP_total_mio"
+  "post_2021"
 )
 
 rep_model <- rep_features %>%
@@ -484,6 +401,7 @@ param_grid <- expand.grid(
 
 best_rmse <- Inf
 best_params <- NULL
+best_nrounds <- 150
 
 for (i in seq_len(nrow(param_grid))) {
   params <- list(
@@ -498,6 +416,7 @@ for (i in seq_len(nrow(param_grid))) {
   )
 
   cv_errors <- c()
+  cv_iters <- c()
 
   for (cv_year in sort(unique(train_rep$JAHR))) {
     cv_train <- train_rep %>%
@@ -535,13 +454,18 @@ for (i in seq_len(nrow(param_grid))) {
 
     cv_pred <- predict(cv_model, cv_dval)
     cv_errors <- c(cv_errors, sqrt(mean((cv_val$REP_mio - cv_pred)^2)))
+    iter <- cv_model$best_iteration
+    if (is.null(iter) || length(iter) == 0 || is.na(iter)) iter <- cv_model$niter
+    cv_iters <- c(cv_iters, iter)
   }
 
   mean_rmse <- mean(cv_errors, na.rm = TRUE)
 
   if (!is.na(mean_rmse) && mean_rmse < best_rmse) {
-    best_rmse <- mean_rmse
-    best_params <- params
+    best_rmse    <- mean_rmse
+    best_params  <- params
+    nrounds_mean <- mean(cv_iters, na.rm = TRUE)
+    best_nrounds <- if (is.finite(nrounds_mean)) max(1, round(nrounds_mean)) else 150
   }
 }
 
@@ -552,16 +476,15 @@ cat("  subsample:", best_params$subsample, "\n")
 cat("  colsample_bytree:", best_params$colsample_bytree, "\n")
 cat("  min_child_weight:", best_params$min_child_weight, "\n")
 cat("  CV-RMSE:", round(best_rmse, 3), "\n")
+cat("  Nrounds (Ø CV):", best_nrounds, "\n")
 ```
 
 ```{r}
 xgb_model <- xgb.train(
   params = best_params,
   data = dtrain,
-  nrounds = 300,
-  evals = list(train = dtrain, test = dtest),
-  verbose = 0,
-  early_stopping_rounds = 30
+  nrounds = best_nrounds,
+  verbose = 0
 )
 
 pred_xgb <- predict(xgb_model, dtest)
@@ -904,20 +827,17 @@ Wichtig: Das Testjahr 2024 wird hier weiterhin nur als finale Holdout-Prognose v
 
 ```{r}
 feature_sets <- list(
-  # Enthält auch zeitgleiche Informationen aus demselben Jahr.
-  # Diese Variante ist nützlich als Vergleich, aber methodisch weniger streng,
-  # falls n_projekte oder REP_total_mio für 2024 in einer echten Prognose nicht bekannt wären.
+  # Vollständiges Feature-Set mit allen erlaubten historischen Informationen.
   full_current = c(
     "JAHR", "kat_num", "REP_lag1", "REP_lag2",
-    "n_proj_lag1", "avg_lag1", "REP_diff1", "REP_pct_change1",
-    "REP_rolling_mean_2y", "anteil_rep", "post_2021",
-    "n_projekte", "REP_total_mio"
+    "n_proj_lag1", "avg_lag1", "REP_diff_lag1", "REP_pct_change_lag1",
+    "REP_rolling_mean_2y", "post_2021"
   ),
 
   # Sauberere Prognosevariante: nur historische Informationen und Kalender-/Kategorieinformationen.
   historical_clean = c(
     "JAHR", "kat_num", "REP_lag1", "REP_lag2",
-    "REP_rolling_mean_2y", "REP_diff1", "REP_pct_change1",
+    "REP_rolling_mean_2y", "REP_diff_lag1", "REP_pct_change_lag1",
     "n_proj_lag1", "avg_lag1", "post_2021"
   ),
 

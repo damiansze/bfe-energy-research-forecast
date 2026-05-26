@@ -1,5 +1,4 @@
 ---
-
 title: "XGBoost-Analyse: REP & α-Faktor Prognose"
 subtitle: "Machbarkeitsstudie · Train 2018–2023 · Test 2024"
 author: "Energieforschungsstatistik (pro4Da)"
@@ -180,16 +179,15 @@ kontakt_cols <- c(
 )
 
 load_efstat <- function(y) {
-  if (y == 2024) {
-    path <- paste0("../data/2024/Auswertung/", y, "-EFstat-Daten.rda")
-  } else {
-    path <- paste0("../data/", y, "-EFstat-Daten.rda")
-  }
-  if (!file.exists(path)) {
-    path <- paste0("../data/2018-2023/", y, "-EFstat-Daten.rda")
-  }
+  matches <- list.files(
+    path = "../data",
+    pattern = paste0("^", y, "-EFstat-Daten\\.rda$"),
+    full.names = TRUE,
+    recursive = TRUE
+  )
+  stopifnot(length(matches) > 0)
   env <- new.env()
-  load(path, envir = env)
+  load(matches[1], envir = env)
   df <- get(ls(env)[1], envir = env)
   df <- df[, !names(df) %in% kontakt_cols]
   df
@@ -265,8 +263,8 @@ rep_features <- rep_features %>%
     REP_lag2            = lag(REP_mio, 2),
     n_proj_lag1         = lag(n_projekte, 1),
     avg_lag1            = lag(avg_beitrag, 1),
-    REP_diff1           = REP_mio - REP_lag1,
-    REP_pct_change1     = (REP_mio - REP_lag1) / REP_lag1,
+    REP_diff_lag1       = REP_lag1 - REP_lag2,
+    REP_pct_change_lag1 = if_else(REP_lag2 != 0, (REP_lag1 - REP_lag2) / REP_lag2, NA_real_),
     REP_rolling_mean_2y = (REP_lag1 + REP_lag2) / 2
   ) %>%
   ungroup()
@@ -280,7 +278,7 @@ rep_features <- rep_features %>%
 
 rep_features %>%
   select(JAHR, KLASSE_CH_OBER, REP_mio, n_projekte, avg_beitrag,
-         REP_lag1, REP_diff1, anteil_rep) %>%
+         REP_lag1, REP_diff_lag1, anteil_rep) %>%
   filter(JAHR >= 2020) %>%
   mutate(across(where(is.numeric), ~round(.x, 3))) %>%
   kable(caption = "Feature-Tabelle (Auszug ab 2020)")
@@ -293,8 +291,8 @@ rep_features %>%
 
 feature_cols <- c("JAHR", "kat_num", "REP_lag1", "REP_lag2",
                   "n_proj_lag1", "avg_lag1",
-                  "REP_diff1", "REP_pct_change1", "REP_rolling_mean_2y",
-                  "anteil_rep", "post_2021", "n_projekte", "REP_total_mio")
+                  "REP_diff_lag1", "REP_pct_change_lag1", "REP_rolling_mean_2y",
+                  "post_2021")
 
 rep_model <- rep_features %>% filter(!is.na(REP_lag2))
 
@@ -333,8 +331,9 @@ param_grid <- expand.grid(
 )
 
 # Leave-One-Year-Out CV
-best_rmse  <- Inf
+best_rmse   <- Inf
 best_params <- NULL
+best_nrounds <- 100
 
 for (i in seq_len(nrow(param_grid))) {
   params <- list(
@@ -349,6 +348,7 @@ for (i in seq_len(nrow(param_grid))) {
   )
 
   cv_errors <- c()
+  cv_iters  <- c()
   for (cv_year in sort(unique(train_rep$JAHR))) {
     cv_train <- train_rep %>% filter(JAHR != cv_year)
     cv_val   <- train_rep %>% filter(JAHR == cv_year)
@@ -371,12 +371,17 @@ for (i in seq_len(nrow(param_grid))) {
 
     cv_pred <- predict(cv_model, cv_dval)
     cv_errors <- c(cv_errors, (cv_pred - cv_val$REP_mio)^2)
+    iter <- cv_model$best_iteration
+    if (is.null(iter) || length(iter) == 0 || is.na(iter)) iter <- cv_model$niter
+    cv_iters <- c(cv_iters, iter)
   }
 
   cv_rmse <- sqrt(mean(cv_errors))
   if (cv_rmse < best_rmse) {
-    best_rmse  <- cv_rmse
-    best_params <- params
+    best_rmse    <- cv_rmse
+    best_params  <- params
+    nrounds_mean <- mean(cv_iters, na.rm = TRUE)
+    best_nrounds <- if (is.finite(nrounds_mean)) max(1, round(nrounds_mean)) else 100
   }
 }
 
@@ -387,15 +392,15 @@ cat("  eta:",              best_params$eta, "\n")
 cat("  subsample:",        best_params$subsample, "\n")
 cat("  colsample:",        best_params$colsample_bytree, "\n")
 cat("  min_child_weight:", best_params$min_child_weight, "\n")
+cat("  Nrounds (Ø CV):",   best_nrounds, "\n")
 ```
 
 ```{r}
 #| label: rep-final-model
 
 final_model_rep <- xgb.train(
-  params = best_params, data = dtrain, nrounds = 200,
-  watchlist = list(train = dtrain, test = dtest),
-  verbose = 0, early_stopping_rounds = 30
+  params = best_params, data = dtrain, nrounds = best_nrounds,
+  verbose = 0
 )
 
 pred_xgb <- predict(final_model_rep, dtest)

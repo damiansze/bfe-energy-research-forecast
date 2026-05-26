@@ -10,7 +10,7 @@ format:
 
 ### XGBoost-Modell mit Hyperparameter-Tuning
 
-In diesem Abschnitt wird ein XGBoost-Regressionsmodell zur Prognose der REP-Beiträge für das Jahr 2024 trainiert. Als Datengrundlage werden die historischen CSV-Daten von 2010 bis 2014 sowie die RDA-Daten von 2018 bis 2024 verwendet. Die Daten werden zunächst auf REP-Beiträge gefiltert, nach Jahr und Oberkategorie aggregiert und anschliessend durch zeitliche Lag-, Differenz- und Trend-Features ergänzt.
+In diesem Abschnitt wird ein XGBoost-Regressionsmodell zur Prognose der REP-Beiträge für das Jahr 2024 trainiert. Als Datengrundlage werden die Daten von 2010 bis 2024 verwendet. Die Daten werden zunächst auf REP-Beiträge gefiltert, nach Jahr und Oberkategorie aggregiert und anschliessend durch zeitliche Lag-, Differenz- und Trend-Features ergänzt.
 
 Für die Modellierung wird das Jahr 2024 als finales Testjahr zurückgehalten. Die Hyperparameter des XGBoost-Modells werden ausschliesslich auf den Trainingsjahren bis 2023 optimiert. Dafür wird eine Leave-One-Year-Out-Cross-Validation verwendet: In jedem Durchlauf wird ein Trainingsjahr als Validierungsjahr verwendet, während die übrigen Jahre zum Training dienen.
 
@@ -1274,7 +1274,7 @@ alpha_model_data <- alpha_clean %>%
   mutate(
     alpha_lag1            = lag(EIGENMITTEL, 1),
     alpha_lag2            = lag(EIGENMITTEL, 2),
-    alpha_diff1           = EIGENMITTEL - alpha_lag1,
+    alpha_diff_lag1       = alpha_lag1 - alpha_lag2,
     alpha_rolling_mean_2y = (alpha_lag1 + alpha_lag2) / 2,
     alpha_rolling_sd_2y   = sqrt(((alpha_lag1 - alpha_rolling_mean_2y)^2 +
                                    (alpha_lag2 - alpha_rolling_mean_2y)^2) / 2),
@@ -1313,10 +1313,9 @@ test_year_alpha <- max(alpha_model_data$JAHR)
 
 alpha_feature_cols <- c(
   "JAHR", "KLASSE_CH_num", "FS_num", "OBER_num",
-  "alpha_lag1", "alpha_lag2", "alpha_diff1",
+  "alpha_lag1", "alpha_lag2", "alpha_diff_lag1",
   "alpha_rolling_mean_2y", "alpha_rolling_sd_2y",
-  "n_hist_years",
-  "alpha_global_mean", "alpha_global_median"
+  "n_hist_years"
 )
 
 alpha_complete <- alpha_model_data %>% filter(!is.na(alpha_lag2))
@@ -1616,7 +1615,7 @@ alpha_model_25 <- alpha_extended %>%
   mutate(
     alpha_lag1            = lag(EIGENMITTEL, 1),
     alpha_lag2            = lag(EIGENMITTEL, 2),
-    alpha_diff1           = EIGENMITTEL - alpha_lag1,
+    alpha_diff_lag1       = alpha_lag1 - alpha_lag2,
     alpha_rolling_mean_2y = (alpha_lag1 + alpha_lag2) / 2,
     alpha_rolling_sd_2y   = sqrt(((alpha_lag1 - alpha_rolling_mean_2y)^2 +
                                    (alpha_lag2 - alpha_rolling_mean_2y)^2) / 2),

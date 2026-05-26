@@ -1,5 +1,4 @@
 ---
-
 title: "REP-Prognose: Systematischer Modellvergleich"
 subtitle: "Welche Methode schlägt die Naive Baseline? · Test 2024"
 author: "Energieforschungsstatistik (pro4Da)"
@@ -71,31 +70,38 @@ kontakt_cols <- c("KONTAKT_ABTEILUNG","KONTAKT_NAME","KONTAKT_VORNAME",
                    "KONTAKT_STRASSE","KONTAKT_PLZ","KONTAKT_ORT",
                    "KONTAKT_LAND","KONTAKT_EMAIL")
 
-load_efstat <- function(y) {
-  path <- if (y == 2024) paste0("../data/2024/Auswertung/", y, "-EFstat-Daten.rda")
-          else paste0("../data/2018-2023/", y, "-EFstat-Daten.rda")
-  env <- new.env(); load(path, envir = env)
+data_dir <- "../data"
+
+rda_files <- list.files(
+  path = data_dir,
+  pattern = "EFstat-Daten\\.rda$",
+  full.names = TRUE,
+  recursive = TRUE
+)
+
+if (length(rda_files) == 0) {
+  stop("Keine EFstat-RDA-Dateien im data-Ordner gefunden.")
+}
+
+load_efstat_file <- function(path) {
+  env <- new.env()
+  load(path, envir = env)
   df <- get(ls(env)[1], envir = env)
-  df[, !names(df) %in% kontakt_cols]
+  df %>% select(-any_of(kontakt_cols))
 }
 
-rda_all <- map(2018:2024, load_efstat) %>% bind_rows() %>%
-  mutate(JAHR = as.integer(JAHR),
-         TYPE = case_when(TYPE == "original value" ~ "REP", TRUE ~ TYPE))
+rda_all <- map_dfr(rda_files, load_efstat_file) %>%
+  mutate(
+    JAHR = as.integer(JAHR),
+    TYPE = case_when(
+      TYPE == "original value"                    ~ "REP",
+      TYPE == "own contribution, calculated"      ~ "OWN",
+      TYPE == "overhead compensation, calculated" ~ "OHC",
+      TYPE == "research coordination, calculated" ~ "CRD",
+      TRUE ~ TYPE
+    )
+  )
 
-# CSV 2010-2014
-csv_path <- "../data/files (1)/Netstyle-bfe-final-export_2010-2014.CSV"
-has_csv <- file.exists(csv_path)
-if (has_csv) {
-  csv_raw <- read.csv2(csv_path, fileEncoding = "latin1", stringsAsFactors = FALSE,
-                        na.strings = c("", "n/a", "NA"))
-  csv_rep <- csv_raw %>%
-    transmute(FINANZBEITRAG = as.numeric(gsub(",", ".", Betrag)),
-              KLASSE_CH = Klassifizierung.I..CH, JAHR = as.integer(Jahr)) %>%
-    filter(!is.na(FINANZBEITRAG), FINANZBEITRAG != 0)
-}
-
-# Kombinieren
 add_ober <- function(df) {
   df %>% mutate(KLASSE_CH_OBER = case_when(
     str_starts(KLASSE_CH, "1") ~ "Energieeffizienz",
@@ -105,19 +111,18 @@ add_ober <- function(df) {
     TRUE ~ NA_character_))
 }
 
-rda_rep <- rda_all %>% filter(TYPE == "REP") %>% select(FINANZBEITRAG, KLASSE_CH, JAHR)
-if (has_csv) {
-  combined <- bind_rows(csv_rep, rda_rep) %>% add_ober() %>% filter(!is.na(KLASSE_CH_OBER))
-} else {
-  combined <- rda_rep %>% add_ober() %>% filter(!is.na(KLASSE_CH_OBER))
-}
+combined <- rda_all %>%
+  filter(TYPE == "REP") %>%
+  select(FINANZBEITRAG, KLASSE_CH, JAHR) %>%
+  add_ober() %>%
+  filter(!is.na(KLASSE_CH_OBER))
 
-# Aggregation
 rep_agg <- combined %>%
   group_by(JAHR, KLASSE_CH_OBER) %>%
   summarise(REP_mio = sum(FINANZBEITRAG, na.rm = TRUE) / 1e6, .groups = "drop") %>%
   arrange(KLASSE_CH_OBER, JAHR)
 
+cat("RDA-Dateien geladen:", length(rda_files), "\n")
 cat("Verfügbare Jahre:", paste(sort(unique(rep_agg$JAHR)), collapse = ", "), "\n")
 cat("Kategorien:", paste(sort(unique(rep_agg$KLASSE_CH_OBER)), collapse = ", "), "\n")
 
@@ -137,8 +142,7 @@ rep_agg %>%
   geom_line(linewidth = 1) + geom_point(size = 2.5) +
   scale_color_manual(values = ober_colors) +
   labs(x = "Jahr", y = "REP [Mio. CHF]", color = NULL,
-       title = "REP-Beiträge pro Oberkategorie",
-       subtitle = "Lücke 2015–2017: keine Daten verfügbar")
+       title = "REP-Beiträge pro Oberkategorie")
 ```
 
 ---
