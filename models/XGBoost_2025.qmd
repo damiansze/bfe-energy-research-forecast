@@ -1723,8 +1723,7 @@ alpha_pred_2025 %>%
 total_2025 <- xgb_predictions_2025 %>%
   left_join(alpha_pred_2025, by = c("KLASSE_CH_OBER")) %>%
   mutate(
-    own_betrag = pred_xgb * alpha_pred,
-    pred_total = pred_xgb + own_betrag
+    pred_total = pred_xgb * alpha_pred
   )
 
 total_2025 %>%
