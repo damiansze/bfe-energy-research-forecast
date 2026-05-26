@@ -1009,60 +1009,26 @@ xgb_total_deviation %>%
 
 ```{r}
 # ------------------------------------------------------------
-# Synthetische Feature-Zeilen für Prognosejahr 2025 erstellen
-# Da keine 2025-RDA-Daten vorhanden sind, konstruieren wir die
-# Features aus den bekannten Werten von 2022–2024.
+# Modell-Datensatz für Prognosejahr 2025 erstellen
 # ------------------------------------------------------------
 
 prediction_year <- 2025
 
-# 2025-Zeilen erzeugen: Für jede Oberkategorie eine Zeile mit Lag-Features
-rep_2025 <- rep_features %>%
-  filter(JAHR == 2024) %>%
-  transmute(
-    JAHR = 2025L,
+rep_model <- rep_features %>%
+  filter(!is.na(REP_lag3)) %>%
+  select(
+    JAHR,
     KLASSE_CH_OBER,
-    REP_mio = NA_real_,  # Unbekannt (Prognoseziel)
-    n_projekte,
-    avg_beitrag,
-    anteil_rep,
-    anteil_proj,
-    REP_total_mio,
-    n_projekte_total,
-    post_2021 = 1L
-  )
-
-# Lag-Features manuell setzen: 2025 Lag1 = 2024 Ist, Lag2 = 2023 Ist, Lag3 = 2022 Ist
-rep_2024 <- rep_features %>% filter(JAHR == 2024) %>% select(KLASSE_CH_OBER, REP_mio)
-rep_2023 <- rep_features %>% filter(JAHR == 2023) %>% select(KLASSE_CH_OBER, REP_2023 = REP_mio)
-rep_2022 <- rep_features %>% filter(JAHR == 2022) %>% select(KLASSE_CH_OBER, REP_2022 = REP_mio)
-
-rep_2025 <- rep_2025 %>%
-  left_join(rep_2024 %>% rename(REP_lag1 = REP_mio), by = "KLASSE_CH_OBER") %>%
-  left_join(rep_2023 %>% rename(REP_lag2 = REP_2023), by = "KLASSE_CH_OBER") %>%
-  left_join(rep_2022 %>% rename(REP_lag3 = REP_2022), by = "KLASSE_CH_OBER") %>%
-  mutate(
-    n_proj_lag1 = n_projekte,
-    avg_lag1 = avg_beitrag,
-    REP_diff_lag1 = REP_lag1 - REP_lag2,
-    REP_pct_change_lag1 = if_else(REP_lag2 != 0, (REP_lag1 - REP_lag2) / REP_lag2, NA_real_),
-    REP_rolling_mean_2y = (REP_lag1 + REP_lag2) / 2,
-    REP_rolling_mean_3y = (REP_lag1 + REP_lag2 + REP_lag3) / 3,
-    REP_trend_2y = REP_lag1 - REP_lag2,
-    REP_trend_3y = REP_lag1 - REP_lag3,
-    REP_ratio_lag1_lag2 = if_else(REP_lag2 != 0, REP_lag1 / REP_lag2, NA_real_),
-    kat_EE   = as.integer(KLASSE_CH_OBER == "Energieeffizienz"),
-    kat_EREN = as.integer(KLASSE_CH_OBER == "Erneuerbare Energien"),
-    kat_KE   = as.integer(KLASSE_CH_OBER == "Kernenergie"),
-    kat_QU   = as.integer(KLASSE_CH_OBER == "Querschnittsthemen")
-  )
-
-train_rep <- rep_features %>%
-  filter(!is.na(REP_lag3), JAHR <= 2024) %>%
-  select(JAHR, KLASSE_CH_OBER, REP_mio, all_of(feature_cols)) %>%
+    REP_mio,
+    all_of(feature_cols)
+  ) %>%
   drop_na()
 
-test_rep <- rep_2025
+train_rep <- rep_model %>%
+  filter(JAHR < prediction_year)
+
+test_rep <- rep_model %>%
+  filter(JAHR == prediction_year)
 
 cat(
   "Training:",
@@ -1071,21 +1037,72 @@ cat(
   paste(sort(unique(train_rep$JAHR)), collapse = ", "),
   "\n"
 )
+```
 
+```{r}
 cat(
-  "Prognose:",
+  "Prognose/Test:",
   nrow(test_rep),
-  "Zeilen (synthetische 2025-Features)\n"
+  "Zeilen, Jahr:",
+  paste(sort(unique(test_rep$JAHR)), collapse = ", "),
+  "\n"
 )
+```
 
+```{r}
 cat("Features:", length(feature_cols), "\n")
 ```
+
 
 ## Train-Test-Split für 2025
 
 ```{r}
 # ------------------------------------------------------------
-# Matrix-Format für XGBoost (2025)
+# Modell-Datensatz für Prognosejahr 2025 erstellen
+# ------------------------------------------------------------
+
+rep_model <- rep_features %>%
+  filter(!is.na(REP_lag3)) %>%
+  select(
+    JAHR,
+    KLASSE_CH_OBER,
+    REP_mio,
+    all_of(feature_cols)
+  ) %>%
+  drop_na()
+
+train_rep <- rep_model %>%
+  filter(JAHR < prediction_year)
+
+test_rep <- rep_model %>%
+  filter(JAHR == prediction_year)
+
+cat(
+  "Training:",
+  nrow(train_rep),
+  "Zeilen, Jahre:",
+  paste(sort(unique(train_rep$JAHR)), collapse = ", "),
+  "\n"
+)
+```
+
+```{r}
+cat(
+  "Prognose/Test:",
+  nrow(test_rep),
+  "Zeilen, Jahr:",
+  paste(sort(unique(test_rep$JAHR)), collapse = ", "),
+  "\n"
+)
+```
+
+```{r}
+cat("Features:", length(feature_cols), "\n")
+```
+
+```{r}
+# ------------------------------------------------------------
+# Matrix-Format für XGBoost
 # ------------------------------------------------------------
 
 X_train <- train_rep %>%
@@ -1098,9 +1115,12 @@ X_test <- test_rep %>%
   select(all_of(feature_cols)) %>%
   as.matrix()
 
+y_test <- test_rep$REP_mio
+
 dtrain <- xgb.DMatrix(data = X_train, label = y_train)
-dtest <- xgb.DMatrix(data = X_test, label = rep(0, nrow(test_rep)))
+dtest <- xgb.DMatrix(data = X_test, label = y_test)
 ```
+
 
 ## Finales Modell trainieren für 2025
 
@@ -1122,50 +1142,76 @@ pred_xgb_2025 <- predict(xgb_model_2025, dtest)
 
 ```
 
-## Prognosetabelle für 2025
+## Prognosetabelle für 2025 mit Abweichung
 
 ```{r}
 # ------------------------------------------------------------
-# XGBoost-Prognose für 2025 (reine Vorhersage, keine Ist-Werte)
+# XGBoost-Prognose für 2025 mit Abweichung
 # ------------------------------------------------------------
 
 xgb_predictions_2025 <- test_rep %>%
-  select(JAHR, KLASSE_CH_OBER, REP_lag1) %>%
+  select(JAHR, KLASSE_CH_OBER, actual = REP_mio, REP_lag1) %>%
   mutate(
-    pred_xgb = pred_xgb_2025
+    pred_xgb = pred_xgb_2025,
+    error_xgb = pred_xgb - actual,
+    abs_error_xgb = abs(error_xgb),
+    pct_error_xgb = error_xgb / actual * 100,
+    abs_pct_error_xgb = abs(pct_error_xgb)
   )
 
 xgb_predictions_2025 %>%
-  transmute(
-    KLASSE_CH_OBER,
-    `REP 2024 (Ist) [Mio. CHF]` = REP_lag1,
-    `REP 2025 (Prognose) [Mio. CHF]` = pred_xgb,
-    `Veränderung [Mio. CHF]` = pred_xgb - REP_lag1,
-    `Veränderung [%]` = (pred_xgb - REP_lag1) / REP_lag1 * 100
-  ) %>%
   mutate(across(where(is.numeric), ~ round(.x, 3))) %>%
-  kable(caption = "XGBoost-Prognose REP für 2025")
+  kable(caption = "XGBoost-Prognose und Abweichung für 2025")
 ```
 
-## Visualisierung: Prognose 2025 vs. Vorjahr
+## Prozentuale Abweichung 2025
 
 ```{r}
 # ------------------------------------------------------------
-# Plot: 2024 Ist vs. 2025 Prognose
+# Prozentuale Abweichung der XGBoost-Prognose zu 2025
+# ------------------------------------------------------------
+
+ggplot(
+  xgb_predictions_2025,
+  aes(
+    x = reorder(KLASSE_CH_OBER, pct_error_xgb),
+    y = pct_error_xgb
+  )
+) +
+  geom_col(width = 0.7) +
+  geom_hline(yintercept = 0, linewidth = 0.8) +
+  geom_text(
+    aes(label = paste0(round(pct_error_xgb, 1), "%")),
+    vjust = ifelse(xgb_predictions_2025$pct_error_xgb >= 0, -0.4, 1.3),
+    size = 3.5
+  ) +
+  coord_flip() +
+  labs(
+    title = "Prozentuale Abweichung der XGBoost-Prognose für 2025",
+    subtitle = "Positive Werte = Überschätzung, negative Werte = Unterschätzung",
+    x = NULL,
+    y = "Abweichung [%]"
+  ) +
+  theme_minimal()
+```
+
+```{r}
+# ------------------------------------------------------------
+# Plot: Ist vs. XGBoost-Prognose für 2025
 # ------------------------------------------------------------
 
 xgb_predictions_2025_long <- xgb_predictions_2025 %>%
-  select(KLASSE_CH_OBER, REP_lag1, pred_xgb) %>%
+  select(KLASSE_CH_OBER, actual, pred_xgb) %>%
   pivot_longer(
-    cols = c(REP_lag1, pred_xgb),
+    cols = c(actual, pred_xgb),
     names_to = "Typ",
     values_to = "REP_mio"
   ) %>%
   mutate(
     Typ = recode(
       Typ,
-      REP_lag1 = "Ist 2024",
-      pred_xgb = "XGBoost Prognose 2025"
+      actual = "Ist 2025",
+      pred_xgb = "XGBoost Prognose"
     )
   )
 
@@ -1188,32 +1234,37 @@ ggplot(
     x = NULL,
     y = "REP [Mio. CHF]",
     fill = NULL,
-    title = "XGBoost-Prognose REP für 2025",
-    subtitle = "Vergleich mit Ist-Werten 2024"
+    title = "XGBoost-Prognose für 2025",
+    subtitle = "Vergleich zwischen tatsächlichen REP-Werten und Modellprognose"
   ) +
   theme_minimal()
 ```
 
-## Gesamtprognose 2025
+
+## Gesamtabweichung 2025
 
 ```{r}
 # ------------------------------------------------------------
-# Gesamtprognose über alle Oberkategorien für 2025
+# Gesamtabweichung über alle Oberkategorien für 2025
 # ------------------------------------------------------------
 
-xgb_total_2025 <- xgb_predictions_2025 %>%
+xgb_total_deviation_2025 <- xgb_predictions_2025 %>%
   summarise(
-    `REP 2024 Ist gesamt [Mio. CHF]` = sum(REP_lag1, na.rm = TRUE),
-    `REP 2025 Prognose gesamt [Mio. CHF]` = sum(pred_xgb, na.rm = TRUE),
-    `Veränderung [Mio. CHF]` = sum(pred_xgb - REP_lag1, na.rm = TRUE),
-    `Veränderung [%]` = (sum(pred_xgb, na.rm = TRUE) - sum(REP_lag1, na.rm = TRUE)) /
-      sum(REP_lag1, na.rm = TRUE) * 100
+    `Ist 2025 gesamt [Mio. CHF]` = sum(actual, na.rm = TRUE),
+    `Prognose gesamt [Mio. CHF]` = sum(pred_xgb, na.rm = TRUE),
+    `Gesamtabweichung [Mio. CHF]` = sum(pred_xgb - actual, na.rm = TRUE),
+    `Absolute Gesamtabweichung [Mio. CHF]` = sum(abs(pred_xgb - actual), na.rm = TRUE),
+    `Prozentuale Gesamtabweichung [%]` =
+      (sum(pred_xgb, na.rm = TRUE) - sum(actual, na.rm = TRUE)) /
+      sum(actual, na.rm = TRUE) * 100,
+    `MAPE über Kategorien [%]` = mean(abs_pct_error_xgb, na.rm = TRUE)
   )
 
-xgb_total_2025 %>%
+xgb_total_deviation_2025 %>%
   mutate(across(where(is.numeric), ~ round(.x, 3))) %>%
-  kable(caption = "Gesamtprognose REP für 2025")
+  kable(caption = "Aufsummierte Abweichung der XGBoost-Prognose für 2025")
 ```
+
 
 ------------------------------------------------------------------------
 
@@ -1492,8 +1543,8 @@ alpha_pred_2024 %>%
 total_2024 <- xgb_predictions %>%
   left_join(alpha_pred_2024, by = c("KLASSE_CH_OBER")) %>%
   mutate(
-    actual_own   = actual * alpha_ist / 100,
-    pred_own     = pred_xgb * alpha_pred / 100,
+    actual_own   = actual * alpha_ist,
+    pred_own     = pred_xgb * alpha_pred,
     actual_total = actual + actual_own,
     pred_total   = pred_xgb + pred_own,
     error_total  = pred_total - actual_total,
@@ -1672,7 +1723,7 @@ alpha_pred_2025 %>%
 total_2025 <- xgb_predictions_2025 %>%
   left_join(alpha_pred_2025, by = c("KLASSE_CH_OBER")) %>%
   mutate(
-    own_betrag = pred_xgb * alpha_pred / 100,
+    own_betrag = pred_xgb * alpha_pred,
     pred_total = pred_xgb + own_betrag
   )
 
