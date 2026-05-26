@@ -96,10 +96,9 @@ Die REP-Prognose (gemeldete Projektwerte, \~70 % des Totals) konnte nicht zuverl
 **Offene Richtungen für ein Folgeteam:**
 
 -   **Plausibilisierung 2025:** 2025-Prognose mit dem BFE abgleichen, sobald der tatsächliche Betrag vorliegt
--   **Laufende Prognose (Ziel 2):** Auf Basis der Vertragslaufzeit-Analyse ein Modell entwickeln, das bereits gebundene Mittel und Frühindikatoren während des Jahres kombiniert
+-   **Laufende Prognose:** Auf Basis der Vertragslaufzeit-Analyse ein Modell entwickeln, das bereits gebundene Mittel und Frühindikatoren während des Jahres kombiniert
 -   **Projekt-Ebene statt Aggregat:** Auf Einzel-Projekt-/Institutebene arbeiten
 -   **Deep Learning + externe Daten:** Deep-Learning-Modelle (z.B. mit Zeitgewichtungskomponente) in Kombination mit externen Indikatoren (Ölpreis, BIP, F&E-Budgets) testen
 -   **Agentenbasierte Modellierung:** Institute als individuelle Agenten modellieren, um Portfolioeffekte und institutionelles Verhalten abzubilden
 -   **Externe Einflussfaktoren vertiefen:** Mehr Fokus auf die Frage legen, welche externen Faktoren die Institute direkt beeinflussen (z.B. politische Förderperioden, internationale Konjunktur)
 -   **Bayesianische Ansätze:** Für Unsicherheitsquantifizierung prüfen
--   **Vertragslaufzeit:** Vertragslaufzeit als alternative Modellierungsbasis versuchen
