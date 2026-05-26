@@ -78,7 +78,7 @@ models/
 Projektstand?
 
 **Offene Richtungen für ein Folgeteam:**
-- Externe Features (z.B. Ölpreis) als Modelleingang
+- Externe Features (z.B. Ölpreis) testen
 - Projektlevel-Modellierung statt aggregierter Oberkategorien
 - Bayesianische Ansätze zur Unsicherheitsquantifizierung
 - Vertragslaufzeit-Analyse als alternative Datenbasis weiterführen
