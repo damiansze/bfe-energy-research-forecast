@@ -46,29 +46,31 @@ Details zu beiden Scripts in `scripts/scripts.md`.
 ## Projektstruktur
 
 ```         
-EIA_Analyse.qmd                      Sichtung IEA-Vergleichsdaten (internationale Länder)
+pro4Da_Abschlussbericht.docx           Abschlussbericht mit Methodik, Ergebnissen und Pendenzenliste
 
 data/
-  data.md                            Dokumentation der Datenquellen und Bezugswege
+  data.md                              Dokumentation der Datenquellen und Bezugswege
 
 scripts/
-  prepare_data.r                     Kontaktspalten aus RDA-Files entfernen (einmalig)
-  build_efstat_bis2017.r             Vorgängerdaten zusammenführen (einmalig)
-  scripts.md                         Dokumentation der Scripts mit Aufbereitungsentscheiden
+  scripts.md                           Dokumentation der Scripts mit Aufbereitungsentscheiden
+  prepare_data.r                       Kontaktspalten aus RDA-Files entfernen (einmalig)
+  build_efstat_bis2017.r               Vorgängerdaten zusammenführen (einmalig)
 
 eda/
-  EFstat-Analyse.qmd                 Explorative Datenanalyse (2018-2024)
-  Aufbereitung_bis2017.qmd           Aufbereitungsentscheidungen Vorgängerdaten (2010-2017)
-  Finanzbeitrag_Einbruchanalyse.qmd  Tiefenanalyse Finanzeinbruch 2022
-  Vertragslaufzeit-Analyse.qmd       Finanzbeiträge über Vertragslaufzeit verteilt
-  OECD_IEA.qmd                       OECD RD&D Daten: Analyse und IEA-Abgleich (noch nicht abgeschlossen)
-  EDA.md                             Zusammenfassung der EDA-Erkenntnisse
+  EDA.md                               Zusammenfassung der EDA-Erkenntnisse
+  EFstat-Analyse.qmd                   Explorative Datenanalyse (2018-2024)
+  Aufbereitung_bis2017.qmd             Aufbereitungsentscheidungen Vorgängerdaten (2010-2017)
+  Finanzbeitrag_Einbruchanalyse.qmd    Tiefenanalyse Finanzeinbruch 2022
+  Vertragslaufzeit-Analyse.qmd         Finanzbeiträge über Vertragslaufzeit verteilt
+  OECD_IEA.qmd                         OECD RD&D Daten: Analyse und IEA-Abgleich
 
 models/
-  model_*.qmd                        Modellexperimente (Details und Ergebnisse in models.md)
-  Alpha-Faktor-Analyse.qmd           Analyse der Eigenleistungsfaktoren (α)
-  model_rep_vergleich.qmd            Systematischer Vergleich von Zeit- und Regressionsansätzen
-  models.md                          Zusammenfassung aller Modell-Erkenntnisse
+  models.md                            Zusammenfassung aller Modell-Erkenntnisse
+  model_*.qmd                          Modellexperimente (Details und Ergebnisse in models.md)
+  Alpha-Faktor-Analyse.qmd             Analyse der Eigenleistungsfaktoren (α)
+  model_rep_vergleich.qmd              Systematischer Vergleich von 15 Methoden
+  XGBoost_2024_2025_eigenstaendig.qmd  XGBoost mit strikter Expanding-Window-CV (2024 + 2025)
+  XGBoost_2025.qmd                     Finales Modell: REP + Alpha + 2025-Prognose
 ```
 
 ------------------------------------------------------------------------
