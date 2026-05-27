@@ -16,7 +16,7 @@ Ansprechperson BFE: Michael Moser ([michael.moser\@bfe.admin.ch](mailto:michael.
 
 ``` bash
 git clone <repository-url>
-cd pro4da_weiterentwicklung_der_energieforschungsstatistik
+cd bfe-energy-research-forecast
 ```
 
 **2. Abhängigkeiten installieren**
