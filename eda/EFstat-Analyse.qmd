@@ -1,5 +1,4 @@
 ---
-
 title: "Explorative Datenanalyse Energieforschungsstatistik"
 lang: de
 format:
