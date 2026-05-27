@@ -2,7 +2,7 @@
 
 Projekt im Auftrag des **Bundesamts für Energie (BFE)**. Ziel ist es, die jährliche Energieforschungsstatistik der Schweiz zu analysieren und ein Modell zu entwickeln, das die Forschungskosten für das Folgejahr schätzen kann.
 
-Ansprechperson BFE: Michael Moser ([michael.moser\@bfe.admin.ch](mailto:michael.moser@bfe.admin.ch){.email})
+Ansprechperson BFE: Michael Moser ([michael.moser\@bfe.admin.ch](mailto:michael.moser@bfe.admin.ch))
 
 **Team FS26:** Alessandro Gregori, Damian Szedalik, Nabil Mikhael, Traver Dinten, Yanis Weber
 
